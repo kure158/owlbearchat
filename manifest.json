@@ -1,0 +1,13 @@
+{
+  "name": "Room Screen Chat",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "description": "Zobrazí dočasné zprávy a oznámení přímo na obrazovce s mapou pro všechny hráče.",
+  "action": {
+    "title": "Screen Chat",
+    "icon": "/icon.svg",
+    "popover": "/index.html",
+    "height": 420,
+    "width": 320
+  }
+}
