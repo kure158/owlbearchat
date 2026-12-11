@@ -5,8 +5,8 @@
   "description": "Zobrazí dočasné zprávy a oznámení přímo na obrazovce s mapou pro všechny hráče.",
   "action": {
     "title": "Screen Chat",
-    "icon": "./icon.svg",
-    "popover": "./index.html",
+    "icon": "/owlbearchat/icon.svg",
+    "popover": "/owlbearchat/index.html",
     "height": 420,
     "width": 320
   }
