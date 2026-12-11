@@ -799,26 +799,32 @@
       }
 
       async function ensureOverlayModalOpen(initialMessage) {
-        const coords = computeModalCoordinates(layoutConfig);
-        const params = new URLSearchParams({
-          mode: "overlay",
-          size: layoutConfig.size,
-          initial: encodeURIComponent(JSON.stringify(initialMessage))
-        });
+  const params = new URLSearchParams({
+    mode: "overlay",
+    size: layoutConfig.size
+  });
 
-        await OBR.modal.open({
-          id: OVERLAY_MODAL_ID,
-          url: `${window.location.pathname}?${params.toString()}`,
-          width: layoutConfig.width,
-          height: layoutConfig.height,
-          position: {
-            x: coords.x,
-            y: coords.y
-          },
-          hideBackdrop: true,
-          disablePointerEvents: false
-        });
-      }
+  const modalUrl = `${window.location.pathname}?${params.toString()}`;
+
+  try {
+    await OBR.modal.open({
+      id: OVERLAY_MODAL_ID,
+      url: modalUrl,
+      width: layoutConfig.width,
+      height: layoutConfig.height,
+      hideBackdrop: true,
+      disablePointerEvents: false
+    });
+
+    if (initialMessage) {
+      setTimeout(async () => {
+        await OBR.broadcast.sendMessage(CHANNEL_MSG, initialMessage);
+      }, 150);
+    }
+  } catch (err) {
+    console.error("Chyba při otevírání modalu:", err);
+  }
+}
 
       sendBtn.addEventListener("click", async () => {
         await dispatchMessage({
