@@ -490,7 +490,7 @@
         <button class="small-btn" style="flex: 1;" id="apply-layout-btn">Uložit vzhled</button>
         <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
       </div>
-      <p class="app-version">Verze 0.9.8</p>
+      <p class="app-version">Verze 0.9.9</p>
     </details>
   </div>
 
@@ -512,6 +512,7 @@
 
     const META_KEY = "com.custom.screenchat.activeMessages";
     const LAYOUT_CHANNEL = "com.custom.screenchat.layoutChanged";
+    const SPELL_MOVE_CHANNEL = "com.custom.screenchat.spellMove";
     const OVERLAY_ERROR_CHANNEL = "com.custom.screenchat.overlayError";
     const OVERLAY_ID = "com.custom.screenchat.feed";
     const LAYOUT_KEY = "obr_screenchat_layout_v3";
@@ -766,6 +767,34 @@
     }
 
     async function initBackground() {
+      const movingSpellWindows = new Set();
+      OBR.broadcast.onMessage(SPELL_MOVE_CHANNEL, async ({ data }) => {
+        if (!data || movingSpellWindows.has(data.id)) return;
+        const { id, next, previous } = data;
+        const spellPage = new URL("spell.html", window.location.href);
+        if (![next, previous].every((windowOptions) =>
+          windowOptions?.id?.startsWith("com.custom.screenchat.spell.") &&
+          windowOptions.url?.startsWith(spellPage.href + "?")
+        ) || previous.id !== id) return;
+
+        movingSpellWindows.add(id);
+        try {
+          await OBR.popover.close(id);
+          // Give Owlbear a separate render cycle to remove the previous iframe.
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          try {
+            await OBR.popover.open(next);
+          } catch (error) {
+            await OBR.popover.open(previous);
+            throw error;
+          }
+        } catch (error) {
+          console.error(error);
+        } finally {
+          movingSpellWindows.delete(id);
+        }
+      });
+
       let layout = normalizeLayout(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT));
       let metadata;
       let openLayout;

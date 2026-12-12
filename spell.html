@@ -6,13 +6,18 @@
   <title>Vyhledání kouzla</title>
   <style>
     * { box-sizing: border-box; }
-    html { height: 100%; }
+    html {
+      height: 100%;
+      color-scheme: only light;
+      background: transparent;
+    }
     body {
       margin: 0;
       height: 100%;
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      background: transparent;
       color: #f3f3f8;
       font: 14px/1.5 system-ui, sans-serif;
       overflow-wrap: anywhere;
@@ -167,26 +172,39 @@
           ]);
           const width = Math.min(currentWidth ?? window.innerWidth, viewportWidth);
           const height = content.hidden ? Math.min(expandedHeight, collapsedHeight) : expandedHeight;
-          const left = Math.max(0, Math.min(Number(params.get("left")) + dx, viewportWidth - width));
-          const top = Math.max(0, Math.min(Number(params.get("top")) + dy, viewportHeight - height));
+          const previousLeft = Number(params.get("left"));
+          const previousTop = Number(params.get("top"));
+          const left = Math.max(0, Math.min(previousLeft + dx, viewportWidth - width));
+          const top = Math.max(0, Math.min(previousTop + dy, viewportHeight - height));
+          if (left === previousLeft && top === previousTop) return;
+
           const nextId = `com.custom.screenchat.spell.${crypto.randomUUID()}`;
           const url = new URL(location.href);
           for (const [key, value] of Object.entries({
-            id: nextId, left, top, height: expandedHeight,
+            height: expandedHeight,
             collapsed: Number(content.hidden), match: matches.value,
             scroll: content.hidden ? scrollPosition : content.scrollTop
           })) {
             url.searchParams.set(key, value);
           }
-          await OBR.popover.open({
-            id: nextId, url: url.href, width, height,
-            anchorReference: "POSITION",
-            anchorPosition: { left, top },
-            transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
-            hidePaper: true,
-            disableClickAway: true
-          });
-          await OBR.popover.close(id);
+          const optionsAt = (windowId, anchorLeft, anchorTop) => {
+            url.searchParams.set("id", windowId);
+            url.searchParams.set("left", anchorLeft);
+            url.searchParams.set("top", anchorTop);
+            return {
+              id: windowId, url: url.href, width, height,
+              anchorReference: "POSITION",
+              anchorPosition: { left: anchorLeft, top: anchorTop },
+              transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
+              hidePaper: true,
+              disableClickAway: true
+            };
+          };
+          await OBR.broadcast.sendMessage("com.custom.screenchat.spellMove", {
+            id,
+            next: optionsAt(nextId, left, top),
+            previous: optionsAt(id, previousLeft, previousTop)
+          }, { destination: "LOCAL" });
         } catch (error) {
           console.error(error);
         } finally {
