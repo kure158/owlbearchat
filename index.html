@@ -490,7 +490,7 @@
         <button class="small-btn" style="flex: 1;" id="apply-layout-btn">Uložit vzhled</button>
         <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
       </div>
-      <p class="app-version">Verze 0.9.6</p>
+      <p class="app-version">Verze 0.9.7</p>
     </details>
   </div>
 
@@ -862,7 +862,8 @@
         anchorReference: "POSITION",
         anchorPosition: { left: (viewportWidth - width) / 2, top: (viewportHeight - height) / 2 },
         transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
-        hidePaper: true
+        hidePaper: true,
+        disableClickAway: true
       });
     }
 
