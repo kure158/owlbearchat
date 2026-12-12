@@ -433,7 +433,7 @@
 
     <div id="chat-history"></div>
 
-    <textarea id="msg-input" placeholder="Napiš zprávu... (Enter = odeslat, Shift+Enter = nový řádek)"></textarea>
+    <textarea id="msg-input" placeholder="Napiš zprávu… (Enter = odeslat, Shift+Enter = nový řádek)" title="Pro hledání kouzla napiš například /s firebolt"></textarea>
 
     <div class="row">
       <input type="color" id="color-input" value="#bb86fc" title="Barva nové zprávy (výchozí podle Owlbearu)" />
@@ -490,7 +490,7 @@
         <button class="small-btn" style="flex: 1;" id="apply-layout-btn">Uložit vzhled</button>
         <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
       </div>
-      <p class="app-version">Verze 0.9.5</p>
+      <p class="app-version">Verze 0.9.6</p>
     </details>
   </div>
 
@@ -845,6 +845,27 @@
       });
     }
 
+    async function openSpellLookup(query) {
+      const [viewportWidth, viewportHeight] = await Promise.all([
+        OBR.viewport.getWidth(),
+        OBR.viewport.getHeight()
+      ]);
+      const width = Math.min(480, Math.max(1, viewportWidth - 32));
+      const height = Math.min(500, Math.max(1, viewportHeight - 32));
+      const url = new URL("spell.html", window.location.href);
+      url.searchParams.set("q", query);
+      await OBR.popover.open({
+        id: "com.custom.screenchat.spell",
+        url: url.href,
+        width,
+        height,
+        anchorReference: "POSITION",
+        anchorPosition: { left: (viewportWidth - width) / 2, top: (viewportHeight - height) / 2 },
+        transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
+        hidePaper: true
+      });
+    }
+
     function initPopoverController() {
       const input = document.getElementById("msg-input");
       const color = document.getElementById("color-input");
@@ -954,6 +975,28 @@
       const sendMessage = async (draft, fromInput = false) => {
         const messageText = draft.text.trim();
         if (sending || !messageText) return;
+        const spellCommand = fromInput && /^\/s(?:\s+(.*))?$/is.exec(messageText);
+        if (spellCommand) {
+          const query = (spellCommand[1] ?? "").trim().replace(/^"([^"]*)"$/, "$1").trim();
+          if (!query) {
+            showStatus("Napiš název kouzla, například /s firebolt.");
+            return;
+          }
+          sending = true;
+          sendButton.disabled = true;
+          showStatus("");
+          try {
+            await openSpellLookup(query);
+            if (input.value === draft.text) input.value = "";
+          } catch (error) {
+            console.error(error);
+            showStatus("Okno pro vyhledání kouzla se nepodařilo otevřít.");
+          } finally {
+            sending = false;
+            sendButton.disabled = false;
+          }
+          return;
+        }
         if (fromInput && messageText === "/godmode") {
           try {
             localStorage.setItem(moderationKey(), JSON.stringify(Date.now() + MODERATION_DURATION_MS));

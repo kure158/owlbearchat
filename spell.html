@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vyhledání kouzla</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #18181f;
+      color: #f3f3f8;
+      font: 14px/1.5 system-ui, sans-serif;
+      scrollbar-width: none;
+      overflow-wrap: anywhere;
+    }
+    body::-webkit-scrollbar { display: none; }
+    header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    h1 { margin: 0; font-size: 1.35rem; }
+    h2 { font-size: 1rem; }
+    button, select {
+      background: #252530;
+      color: inherit;
+      border: 1px solid #3c3c4e;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font: inherit;
+      max-width: 100%;
+    }
+    button { cursor: pointer; }
+    a { color: #d3b1ff; }
+    dt { color: #b6b6c8; }
+    dd { margin: 0 0 5px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 4px; border-bottom: 1px solid #3c3c4e; text-align: left; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="title">Vyhledání kouzla</h1>
+    <button id="close" type="button" aria-label="Zavřít okno">×</button>
+  </header>
+  <p id="status" role="status">Hledám kouzlo…</p>
+  <label id="variants" hidden>Výsledek <select id="matches"></select></label>
+  <main id="spell" hidden>
+    <dl id="facts"></dl>
+    <section id="description" lang="en" aria-label="Popis kouzla"></section>
+    <p><a id="source" target="_blank" rel="noopener noreferrer">Otevřít na 5etools</a></p>
+  </main>
+  <script type="module">
+    import OBR from "https://esm.sh/@owlbear-rodeo/sdk";
+
+    const dataUrl = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/spells/";
+    const query = new URLSearchParams(location.search).get("q") ?? "";
+    const title = document.getElementById("title");
+    const status = document.getElementById("status");
+    const matches = document.getElementById("matches");
+    const facts = document.getElementById("facts");
+    const description = document.getElementById("description");
+    const schoolNames = {
+      A: "Abjuration", C: "Conjuration", D: "Divination", E: "Enchantment",
+      I: "Illusion", N: "Necromancy", T: "Transmutation", V: "Evocation"
+    };
+    const editions = { XPHB: "PHB 2024", PHB: "PHB 2014" };
+    const normalize = (value) => value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const plainText = (value) => value.replace(/\{@(\w+) ([^{}]*)\}/g, (_, tag, content) => {
+      const [text, second, display] = content.split("|");
+      if (tag === "dice" || tag === "damage" || tag === "scaledice" || tag === "scaledamage") {
+        return tag.startsWith("scale") ? text : second || text;
+      }
+      return display || text;
+    });
+
+    OBR.onReady(() => {
+      document.getElementById("close").addEventListener("click", () => {
+        OBR.popover.close("com.custom.screenchat.spell").catch(console.error);
+      });
+    });
+
+    async function readJson(file) {
+      const response = await fetch(dataUrl + file, { signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error(`5etools: HTTP ${response.status}`);
+      return response.json();
+    }
+
+    function appendText(parent, tag, content) {
+      const node = document.createElement(tag);
+      node.textContent = plainText(content);
+      parent.append(node);
+      return node;
+    }
+
+    function renderEntries(parent, entries) {
+      for (const entry of entries) {
+        if (typeof entry === "string") {
+          appendText(parent, "p", entry);
+        } else if (entry?.type === "list") {
+          const list = document.createElement("ul");
+          parent.append(list);
+          for (const item of entry.items ?? []) {
+            const row = document.createElement("li");
+            list.append(row);
+            renderEntries(row, [item]);
+          }
+        } else if (entry?.type === "table") {
+          const table = document.createElement("table");
+          parent.append(table);
+          if (entry.caption) appendText(table, "caption", entry.caption);
+          if (entry.colLabels) {
+            const header = table.insertRow();
+            for (const label of entry.colLabels) appendText(header, "th", label);
+          }
+          for (const row of entry.rows ?? []) {
+            if (!Array.isArray(row)) continue;
+            const line = table.insertRow();
+            for (const cell of row) appendText(line, "td", typeof cell === "string" ? cell : String(cell?.roll?.exact ?? cell?.entry ?? cell ?? ""));
+          }
+        } else if (entry && typeof entry === "object") {
+          if (entry.name) appendText(parent, "h2", entry.name);
+          renderEntries(parent, entry.entries ?? (entry.entry ? [entry.entry] : []));
+        }
+      }
+    }
+
+    function renderSpell(spell) {
+      const castingTime = (spell.time ?? []).map(({ number, unit, condition }) =>
+        `${number} ${unit}${number > 1 ? "s" : ""}${condition ? ` (${condition})` : ""}`).join(" / ");
+      const distance = spell.range?.distance;
+      const range = distance?.amount
+        ? `${distance.amount} ${distance.type}${spell.range.type === "point" ? "" : ` (${spell.range.type})`}`
+        : distance?.type;
+      const components = spell.components ?? {};
+      const material = typeof components.m === "string" ? components.m : components.m?.text;
+      const duration = (spell.duration ?? []).map(({ type, duration, concentration, ends }) => {
+        if (type === "instant") return "Instantaneous";
+        const detail = duration
+          ? `${duration.amount} ${duration.type}${duration.amount > 1 ? "s" : ""}`
+          : ends?.length ? `until ${ends.join(" or ")}` : type;
+        return concentration ? `Concentration, up to ${detail}` : detail;
+      }).join(" / ");
+
+      title.textContent = spell.name;
+      facts.replaceChildren();
+      for (const [label, value] of [
+        ["Úroveň a škola", [spell.level === 0 ? "Cantrip" : `Level ${spell.level}`, schoolNames[spell.school]].filter(Boolean).join(" · ")],
+        ["Doba seslání", castingTime],
+        ["Dosah", range],
+        ["Komponenty", ["v", "s", "m"].filter((key) => components[key]).map((key) =>
+          key === "m" && material ? `M (${material})` : key.toUpperCase()).join(", ")],
+        ["Trvání", duration],
+        ["Zdroj", editions[spell.source] ?? spell.source]
+      ]) {
+        if (!value) continue;
+        appendText(facts, "dt", label);
+        appendText(facts, "dd", value);
+      }
+      description.replaceChildren();
+      renderEntries(description, spell.entries ?? []);
+      renderEntries(description, spell.entriesHigherLevel ?? []);
+      const hash = [spell.name, spell.source].map((part) => encodeURIComponent(part.toLowerCase())).join("_");
+      document.getElementById("source").href = "https://5e.tools/spells.html#" + hash;
+    }
+
+    async function search() {
+      const target = normalize(query);
+      if (!target) {
+        status.textContent = "Zadej název kouzla, například /s firebolt.";
+        return;
+      }
+      const index = await readJson("index.json");
+      const files = Object.values(index).filter((file) => /^spells-[\w-]+\.json$/.test(file));
+      const sources = await Promise.all(files.map(readJson));
+      const spells = sources.flatMap(({ spell }) => spell ?? []);
+      const exact = spells.filter((spell) => [spell.name, ...(spell.alias ?? [])]
+        .some((name) => normalize(name) === target));
+      const results = exact.length ? exact : spells.filter((spell) => normalize(spell.name).includes(target));
+      if (!results.length) {
+        status.textContent = `Kouzlo „${query}“ jsem v 5etools nenašel.`;
+        return;
+      }
+      const editionOrder = (spell) => ({ XPHB: 0, PHB: 1 })[spell.source] ?? 2;
+      results.sort((a, b) => a.name.localeCompare(b.name) || editionOrder(a) - editionOrder(b));
+      results.forEach((spell, index) => {
+        const option = appendText(matches, "option", `${spell.name} · ${editions[spell.source] ?? spell.source}`);
+        option.value = String(index);
+      });
+      document.getElementById("variants").hidden = results.length === 1;
+      matches.addEventListener("change", () => renderSpell(results[Number(matches.value)]));
+      renderSpell(results[0]);
+      status.hidden = true;
+      document.getElementById("spell").hidden = false;
+    }
+
+    search().catch((error) => {
+      console.error(error);
+      status.textContent = "Data kouzel z 5etools se nepodařilo načíst. Zkus příkaz znovu.";
+    });
+  </script>
+</body>
+</html>
