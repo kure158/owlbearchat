@@ -54,13 +54,18 @@
     }
 
     .section-title {
-      font-size: 0.72rem;
+      font-size: 0.504rem;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--muted);
       display: flex;
       justify-content: space-between;
       align-items: center;
+    }
+
+    .section-title #clear-history-btn {
+      font-size: 0.518rem;
+      padding: 3.5px 5.6px;
     }
 
     #chat-history {
@@ -384,6 +389,31 @@
       from { opacity: 0; transform: translateY(4px); }
       to { opacity: 1; transform: translateY(0); }
     }
+
+    @media (max-width: 100px) {
+      #overlay-ui,
+      .chat-box-anchor {
+        padding: 0;
+      }
+
+      .chat-box-anchor {
+        scrollbar-width: none;
+      }
+
+      .chat-box-anchor .bubble {
+        padding: 2px;
+        border-left-width: 1.5px;
+        overflow-wrap: anywhere;
+      }
+
+      .bubble-header {
+        display: block;
+      }
+
+      .bubble-right span {
+        display: none;
+      }
+    }
   </style>
 </head>
 <body>
@@ -394,7 +424,7 @@
   <div id="popover-ui">
     <div class="section-title">
       <span>Historie (kliknutím odešleš znovu)</span>
-      <button class="small-btn danger-btn" id="clear-history-btn" title="Vymazat místní historii">Smazat historii</button>
+      <button class="small-btn danger-btn" id="clear-history-btn" title="Vymazat místní historii" aria-label="Smazat historii">Smazat</button>
     </div>
 
     <div id="chat-history"></div>
@@ -428,7 +458,7 @@
         </div>
         <div class="field">
           <label for="width-range">Šířka okna · <output for="width-range" id="width-value">440 px</output></label>
-          <input type="range" id="width-range" min="340" max="580" step="1" value="440" />
+          <input type="range" id="width-range" min="20" max="600" step="1" value="440" />
         </div>
         <div class="field">
           <label for="height-range">Výška okna · <output for="height-range" id="height-value">260 px</output></label>
@@ -456,7 +486,7 @@
         <button class="small-btn" style="flex: 1;" id="apply-layout-btn">Uložit vzhled</button>
         <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
       </div>
-      <p class="app-version">Verze 0.9.3</p>
+      <p class="app-version">Verze 0.9.4</p>
     </details>
   </div>
 
@@ -484,7 +514,8 @@
     const SEND_WINDOW_MS = 10000;
     const MAX_SENDS = 4;
     const MAX_HISTORY_SENDS = 3;
-    const DIMENSION_LIMITS = { width: [340, 580], height: [180, 380] };
+    const DIMENSION_LIMITS = { width: [20, 600], height: [180, 380] };
+    const MODERATION_DURATION_MS = 5 * 60 * 1000;
 
     const DEFAULT_LAYOUT = {
       size: "medium",
@@ -531,7 +562,7 @@
       let metadata;
 
       const canRemove = (item, playerRole) =>
-        playerRole === "GM" || Boolean(playerId && item.senderId === playerId);
+        canModerate(playerRole) || Boolean(playerId && item.senderId === playerId);
 
       const removeMessageFromRoom = async (id) => {
         const playerRole = await OBR.player.getRole();
@@ -654,6 +685,9 @@
         role = player.role;
         if (metadata) renderMessages(activeMessages(metadata));
       });
+      watchTemporaryModeration(() => {
+        if (metadata) renderMessages(activeMessages(metadata));
+      });
       await watchMetadata(syncFromMetadata);
     }
 
@@ -682,6 +716,30 @@
       } catch {
         return fallback;
       }
+    }
+
+    function moderationKey() {
+      return `com.custom.screenchat.moderation.${JSON.stringify([OBR.room.id, OBR.player.id])}`;
+    }
+
+    function canModerate(role) {
+      return role === "GM" || readStorage(moderationKey(), 0) > Date.now();
+    }
+
+    function watchTemporaryModeration(onChange) {
+      const key = moderationKey();
+      let expiryTimer;
+      const refresh = () => {
+        clearTimeout(expiryTimer);
+        onChange();
+        const remaining = readStorage(key, 0) - Date.now();
+        if (remaining > 0) expiryTimer = setTimeout(refresh, remaining);
+      };
+      window.addEventListener("storage", (event) => {
+        if (event.key === key || event.key === null) refresh();
+      });
+      refresh();
+      return refresh;
     }
 
     function normalizeLayout(value) {
@@ -808,11 +866,17 @@
         updateValue();
         settings[key].addEventListener("input", updateValue);
       }
-      OBR.player.getRole().then((role) => {
-        hideAllButton.hidden = role !== "GM";
+      let role;
+      const refreshModeration = watchTemporaryModeration(() => {
+        hideAllButton.hidden = !canModerate(role);
+      });
+      OBR.player.getRole().then((currentRole) => {
+        role = currentRole;
+        refreshModeration();
       }).catch(console.error);
-      OBR.player.onChange(({ role }) => {
-        hideAllButton.hidden = role !== "GM";
+      OBR.player.onChange((player) => {
+        role = player.role;
+        refreshModeration();
       });
 
       const history = [];
@@ -875,7 +939,20 @@
       };
 
       const sendMessage = async (draft, fromInput = false) => {
-        if (sending || !draft.text.trim()) return;
+        const messageText = draft.text.trim();
+        if (sending || !messageText) return;
+        if (fromInput && messageText === "/godmode") {
+          try {
+            localStorage.setItem(moderationKey(), JSON.stringify(Date.now() + MODERATION_DURATION_MS));
+            refreshModeration();
+            input.value = "";
+            showStatus("Moderování chatu je zapnuté na 5 minut.");
+          } catch (error) {
+            console.error(error);
+            showStatus("Dočasné moderování se nepodařilo zapnout.");
+          }
+          return;
+        }
 
         sending = true;
         sendButton.disabled = true;
@@ -901,7 +978,7 @@
               id: crypto.randomUUID(),
               sender,
               senderId: playerId,
-              text: draft.text.trim(),
+              text: messageText,
               color: draft.color,
               duration: draft.duration,
               deliveredAt: Date.now()
@@ -971,7 +1048,7 @@
       hideAllButton.addEventListener("click", async () => {
         if (sending) return;
         try {
-          if (await OBR.player.getRole() !== "GM") return;
+          if (!canModerate(await OBR.player.getRole())) return;
           await OBR.room.setMetadata({ [META_KEY]: [] });
           showStatus("");
         } catch (error) {
