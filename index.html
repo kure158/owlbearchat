@@ -473,6 +473,7 @@
 
     const META_KEY = "com.custom.screenchat.activeMessages";
     const LAYOUT_CHANNEL = "com.custom.screenchat.layoutChanged";
+    const OVERLAY_ERROR_CHANNEL = "com.custom.screenchat.overlayError";
     const OVERLAY_ID = "com.custom.screenchat.feed";
     const LAYOUT_KEY = "obr_screenchat_layout_v3";
 
@@ -701,7 +702,12 @@
             openLayout = undefined;
           }
           const nextLayout = layout;
-          await openOverlay(nextLayout);
+          try {
+            await openOverlay(nextLayout);
+          } catch (error) {
+            await OBR.broadcast.sendMessage(OVERLAY_ERROR_CHANNEL, null, { destination: "LOCAL" });
+            throw error;
+          }
           openLayout = nextLayout;
         }).catch(console.error);
       };
@@ -730,7 +736,7 @@
         ? viewportWidth - width - gap : (viewportWidth - width) / 2;
       const top = vertical === "top" ? gap : vertical === "bottom"
         ? viewportHeight - height - gap : (viewportHeight - height) / 2;
-      const url = new URL("index.html", window.location.href);
+      const url = new URL(window.location.href);
       url.search = new URLSearchParams({ mode: "overlay", size: layout.size, align: layout.align });
 
       await OBR.popover.open({
@@ -769,6 +775,10 @@
         status.textContent = message;
         status.hidden = !message;
       };
+
+      OBR.broadcast.onMessage(OVERLAY_ERROR_CHANNEL, () => {
+        showStatus("Příchozí okno se nepodařilo otevřít.");
+      });
 
       const renderHistory = () => {
         historyList.replaceChildren();
