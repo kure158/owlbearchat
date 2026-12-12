@@ -585,4 +585,219 @@
 
         const valid = rawList.filter((m) => m.duration === 0 || (m.deliveredAt + m.duration) > now);
 
-        for (
+        for (const [id, t] of timers.entries()) {
+          if (!valid.some((m) => m.id === id)) {
+            clearTimeout(t);
+            timers.delete(id);
+          }
+        }
+
+        for (const m of valid) {
+          if (m.duration > 0 && !timers.has(m.id)) {
+            const remaining = Math.max(50, (m.deliveredAt + m.duration) - now);
+            const t = setTimeout(async () => {
+              timers.delete(m.id);
+              await removeMessageFromRoom(m.id);
+            }, remaining);
+            timers.set(m.id, t);
+          }
+        }
+
+        if (valid.length === 0) {
+          await OBR.modal.close(OVERLAY_MODAL_ID);
+          return;
+        }
+
+        renderMessages(valid);
+      };
+
+      OBR.room.onMetadataChange(syncFromMetadata);
+
+      const initialMeta = await OBR.room.getMetadata();
+      await syncFromMetadata(initialMeta);
+    }
+
+    // =====================================================
+    // 2. POPOVER: Odesílání, historie a nastavení okna
+    // =====================================================
+    async function initPopoverController() {
+      const historyEl = document.getElementById("chat-history");
+      const clearHistoryBtn = document.getElementById("clear-history-btn");
+      const inputEl = document.getElementById("msg-input");
+      const colorInput = document.getElementById("color-input");
+      const durationSelect = document.getElementById("duration-select");
+      const sendBtn = document.getElementById("send-btn");
+
+      const sizeSelect = document.getElementById("size-select");
+      const widthSelect = document.getElementById("width-select");
+      const heightSelect = document.getElementById("height-select");
+      const alignSelect = document.getElementById("align-select");
+      const applyLayoutBtn = document.getElementById("apply-layout-btn");
+      const hideAllBtn = document.getElementById("hide-all-btn");
+
+      let layoutConfig = loadSavedLayout();
+      sizeSelect.value = layoutConfig.size;
+      widthSelect.value = String(layoutConfig.width);
+      heightSelect.value = String(layoutConfig.height);
+      alignSelect.value = layoutConfig.align;
+
+      const localHistory = [];
+      const seenIds = new Set();
+
+      const openOverlayModal = async () => {
+        await OBR.modal.open({
+          id: OVERLAY_MODAL_ID,
+          url: `${window.location.pathname}?mode=overlay`,
+          width: Number(layoutConfig.width || 440),
+          height: Number(layoutConfig.height || 260),
+          hideBackdrop: true,
+          disablePointerEvents: false
+        });
+      };
+
+      OBR.broadcast.onMessage(CHANNEL_OPEN, async () => {
+        await openOverlayModal();
+      });
+
+      OBR.room.onMetadataChange((meta) => {
+        const list = Array.isArray(meta?.[META_KEY]) ? meta[META_KEY] : [];
+        for (const m of list) {
+          if (!seenIds.has(m.id)) {
+            seenIds.add(m.id);
+            localHistory.push(m);
+          }
+        }
+        renderHistory();
+      });
+
+      async function dispatchMessage({ text, color, duration }) {
+        const cleanText = (text || "").trim();
+        if (!cleanText) return;
+
+        const sender = await OBR.player.getName();
+        const now = Date.now();
+        const msg = {
+          id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+          sender,
+          text: cleanText,
+          color: color || "#bb86fc",
+          duration: Number(duration || 0),
+          deliveredAt: now
+        };
+
+        seenIds.add(msg.id);
+        localHistory.push(msg);
+        renderHistory();
+
+        const meta = await OBR.room.getMetadata();
+        const current = Array.isArray(meta?.[META_KEY]) ? meta[META_KEY] : [];
+        const active = current.filter((m) => m.duration === 0 || (m.deliveredAt + m.duration) > now);
+        active.push(msg);
+
+        await OBR.room.setMetadata({ [META_KEY]: active });
+
+        await OBR.broadcast.sendMessage(CHANNEL_OPEN, { id: msg.id });
+        await openOverlayModal();
+      }
+
+      function renderHistory() {
+        historyEl.innerHTML = "";
+        for (const item of localHistory) {
+          const div = document.createElement("div");
+          div.className = "msg-item";
+          div.style.setProperty("--msg-color", item.color);
+          div.title = "Kliknutím odešleš zprávu znovu";
+
+          const timeStr = new Date(item.deliveredAt).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit"
+          });
+          const durLabel = item.duration === 0 ? "trvale" : `${Math.round(item.duration / 1000)} s`;
+
+          div.innerHTML = `
+            <div class="msg-meta">
+              <span><span class="msg-sender">${escapeHtml(item.sender)}</span> · ${timeStr} · ${durLabel}</span>
+              <span>↻ znovu</span>
+            </div>
+            <div class="msg-body">${escapeHtml(item.text)}</div>
+          `;
+
+          div.addEventListener("click", async () => {
+            await dispatchMessage({
+              text: item.text,
+              color: item.color,
+              duration: item.duration
+            });
+          });
+
+          historyEl.appendChild(div);
+        }
+        historyEl.scrollTop = historyEl.scrollHeight;
+      }
+
+      sendBtn.addEventListener("click", async () => {
+        await dispatchMessage({
+          text: inputEl.value,
+          color: colorInput.value,
+          duration: Number(durationSelect.value)
+        });
+        inputEl.value = "";
+        inputEl.focus();
+      });
+
+      inputEl.addEventListener("keydown", async (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          await dispatchMessage({
+            text: inputEl.value,
+            color: colorInput.value,
+            duration: Number(durationSelect.value)
+          });
+          inputEl.value = "";
+        }
+      });
+
+      clearHistoryBtn.addEventListener("click", () => {
+        localHistory.length = 0;
+        renderHistory();
+      });
+
+      applyLayoutBtn.addEventListener("click", () => {
+        layoutConfig = {
+          size: sizeSelect.value,
+          width: Number(widthSelect.value || 440),
+          height: Number(heightSelect.value || 260),
+          align: alignSelect.value
+        };
+        saveLayout(layoutConfig);
+      });
+
+      hideAllBtn.addEventListener("click", async () => {
+        await OBR.room.setMetadata({ [META_KEY]: [] });
+        await OBR.modal.close(OVERLAY_MODAL_ID);
+      });
+    }
+
+    function loadSavedLayout() {
+      try {
+        const raw = localStorage.getItem("obr_screenchat_layout_v3");
+        return raw ? { ...DEFAULT_LAYOUT, ...JSON.parse(raw) } : { ...DEFAULT_LAYOUT };
+      } catch (_) {
+        return { ...DEFAULT_LAYOUT };
+      }
+    }
+
+    function saveLayout(cfg) {
+      try {
+        localStorage.setItem("obr_screenchat_layout_v3", JSON.stringify(cfg));
+      } catch (_) {}
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+  </script>
+</body>
+</html>
