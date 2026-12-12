@@ -40,6 +40,17 @@
       height: 100vh;
       padding: 10px;
       gap: 8px;
+      overflow-y: auto;
+    }
+
+    #popover-ui > :not(#chat-history) {
+      flex-shrink: 0;
+    }
+
+    #status {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.74rem;
     }
 
     .section-title {
@@ -236,10 +247,18 @@
       background: transparent !important;
       display: flex;
       flex-direction: column;
-      justify-content: flex-end;
       gap: 6px;
       overflow-y: auto;
       padding: 4px;
+    }
+
+    .chat-box-anchor.align-bottom > .pinned-section.has-items,
+    .chat-box-anchor.align-bottom > .pinned-section:not(.has-items) + .stream-section {
+      margin-top: auto;
+    }
+
+    .chat-box-anchor > * {
+      flex-shrink: 0;
     }
 
     .pinned-section {
@@ -382,8 +401,10 @@
       <button class="send-btn" id="send-btn">Odeslat</button>
     </div>
 
+    <p id="status" role="status" hidden></p>
+
     <details class="display-settings">
-      <summary>Okno příchozích zpráv (velikost a rozměry)</summary>
+      <summary>Okno příchozích zpráv</summary>
       <div class="settings-grid">
         <div class="field">
           <label for="size-select">Velikost písma</label>
@@ -416,6 +437,16 @@
             <option value="flex-start">Shora</option>
           </select>
         </div>
+        <div class="field">
+          <label for="position-select">Umístění okna</label>
+          <select id="position-select">
+            <option value="top-left">Vlevo nahoře</option>
+            <option value="top-right">Vpravo nahoře</option>
+            <option value="center" selected>Uprostřed</option>
+            <option value="bottom-left">Vlevo dole</option>
+            <option value="bottom-right">Vpravo dole</option>
+          </select>
+        </div>
       </div>
       <div class="row" style="margin-top: 8px;">
         <button class="small-btn" style="flex: 1;" id="apply-layout-btn">Uložit vzhled</button>
@@ -425,7 +456,7 @@
   </div>
 
   <!-- =========================================
-       OKNO PŘÍCHOZÍCH ZPRÁV (OVERLAY MODAL)
+       OKNO PŘÍCHOZÍCH ZPRÁV
        ========================================= -->
   <div id="overlay-ui">
     <div class="chat-box-anchor size-medium" id="chat-anchor">
@@ -441,28 +472,32 @@
     import OBR from "https://esm.sh/@owlbear-rodeo/sdk";
 
     const META_KEY = "com.custom.screenchat.activeMessages";
-    const CHANNEL_OPEN = "com.custom.screenchat.openOverlay";
-    const OVERLAY_MODAL_ID = "com.custom.screenchat.feedmodal";
+    const LAYOUT_CHANNEL = "com.custom.screenchat.layoutChanged";
+    const OVERLAY_ID = "com.custom.screenchat.feed";
+    const LAYOUT_KEY = "obr_screenchat_layout_v3";
 
     const DEFAULT_LAYOUT = {
       size: "medium",
       width: 440,
       height: 260,
-      align: "flex-end"
+      align: "flex-end",
+      position: "center"
     };
 
     const urlParams = new URLSearchParams(window.location.search);
-    const isOverlay = urlParams.get("mode") === "overlay";
+    const mode = urlParams.get("mode");
 
-    if (isOverlay) {
+    if (mode === "overlay" || mode === "background") {
       document.documentElement.classList.add("overlay-mode");
     }
 
-    OBR.onReady(async () => {
-      if (isOverlay) {
-        await initOverlayFeed();
+    OBR.onReady(() => {
+      if (mode === "overlay") {
+        initOverlayFeed().catch(console.error);
+      } else if (mode === "background") {
+        initBackground().catch(console.error);
       } else {
-        await initPopoverController();
+        initPopoverController();
       }
     });
 
@@ -475,17 +510,16 @@
       const pinnedList = document.getElementById("pinned-list");
       const timedList = document.getElementById("timed-list");
 
-      const layout = loadSavedLayout();
+      const layout = normalizeLayout(Object.fromEntries(urlParams));
       anchor.classList.remove("size-small", "size-medium", "size-large");
       anchor.classList.add(`size-${layout.size || "medium"}`);
-      anchor.style.justifyContent = layout.align || "flex-end";
+      anchor.classList.toggle("align-bottom", layout.align === "flex-end");
 
-      const timers = new Map();
+      let expiryTimer;
 
       const removeMessageFromRoom = async (id) => {
         const meta = await OBR.room.getMetadata();
-        const list = Array.isArray(meta?.[META_KEY]) ? meta[META_KEY] : [];
-        const next = list.filter((m) => m.id !== id);
+        const next = activeMessages(meta).filter((m) => m.id !== id);
         await OBR.room.setMetadata({ [META_KEY]: next });
       };
 
@@ -509,7 +543,9 @@
           timedList.appendChild(buildBubble(item, false));
         }
 
-        anchor.scrollTop = anchor.scrollHeight;
+        if (layout.align === "flex-end") {
+          anchor.scrollTop = anchor.scrollHeight;
+        }
       };
 
       const buildBubble = (item, isPinned) => {
@@ -540,8 +576,8 @@
         closeBtn.className = "bubble-close";
         closeBtn.textContent = "✕";
         closeBtn.title = "Zavřít";
-        closeBtn.addEventListener("click", async () => {
-          await removeMessageFromRoom(item.id);
+        closeBtn.addEventListener("click", () => {
+          removeMessageFromRoom(item.id).catch(console.error);
         });
 
         rightDiv.appendChild(timeSpan);
@@ -579,224 +615,282 @@
         return el;
       };
 
-      const syncFromMetadata = async (metadata) => {
-        const rawList = Array.isArray(metadata?.[META_KEY]) ? metadata[META_KEY] : [];
-        const now = Date.now();
-
-        const valid = rawList.filter((m) => m.duration === 0 || (m.deliveredAt + m.duration) > now);
-
-        for (const [id, t] of timers.entries()) {
-          if (!valid.some((m) => m.id === id)) {
-            clearTimeout(t);
-            timers.delete(id);
-          }
+      const syncFromMetadata = (metadata) => {
+        const messages = activeMessages(metadata);
+        renderMessages(messages);
+        clearTimeout(expiryTimer);
+        const nextExpiry = Math.min(...messages
+          .filter((message) => message.duration > 0)
+          .map((message) => message.deliveredAt + message.duration));
+        if (Number.isFinite(nextExpiry)) {
+          expiryTimer = setTimeout(() => syncFromMetadata(metadata), Math.max(0, nextExpiry - Date.now()));
         }
-
-        for (const m of valid) {
-          if (m.duration > 0 && !timers.has(m.id)) {
-            const remaining = Math.max(50, (m.deliveredAt + m.duration) - now);
-            const t = setTimeout(async () => {
-              timers.delete(m.id);
-              await removeMessageFromRoom(m.id);
-            }, remaining);
-            timers.set(m.id, t);
-          }
-        }
-
-        if (valid.length === 0) {
-          await OBR.modal.close(OVERLAY_MODAL_ID);
-          return;
-        }
-
-        renderMessages(valid);
       };
 
-      OBR.room.onMetadataChange(syncFromMetadata);
-
-      const initialMeta = await OBR.room.getMetadata();
-      await syncFromMetadata(initialMeta);
+      await watchMetadata(syncFromMetadata);
     }
 
-    // =====================================================
-    // 2. POPOVER: Odesílání, historie a nastavení okna
-    // =====================================================
-    async function initPopoverController() {
-      const historyEl = document.getElementById("chat-history");
-      const clearHistoryBtn = document.getElementById("clear-history-btn");
-      const inputEl = document.getElementById("msg-input");
-      const colorInput = document.getElementById("color-input");
-      const durationSelect = document.getElementById("duration-select");
-      const sendBtn = document.getElementById("send-btn");
+    function activeMessages(metadata) {
+      const list = metadata?.[META_KEY];
+      if (!Array.isArray(list)) return [];
 
-      const sizeSelect = document.getElementById("size-select");
-      const widthSelect = document.getElementById("width-select");
-      const heightSelect = document.getElementById("height-select");
-      const alignSelect = document.getElementById("align-select");
-      const applyLayoutBtn = document.getElementById("apply-layout-btn");
-      const hideAllBtn = document.getElementById("hide-all-btn");
+      const now = Date.now();
+      return list.filter((message) => message &&
+        (message.duration === 0 || message.deliveredAt + message.duration > now));
+    }
 
-      let layoutConfig = loadSavedLayout();
-      sizeSelect.value = layoutConfig.size;
-      widthSelect.value = String(layoutConfig.width);
-      heightSelect.value = String(layoutConfig.height);
-      alignSelect.value = layoutConfig.align;
+    async function watchMetadata(onChange) {
+      let receivedUpdate = false;
+      OBR.room.onMetadataChange((metadata) => {
+        receivedUpdate = true;
+        onChange(metadata);
+      });
+      const metadata = await OBR.room.getMetadata();
+      if (!receivedUpdate) onChange(metadata);
+    }
 
-      const localHistory = [];
-      const seenIds = new Set();
+    function readStorage(key, fallback) {
+      try {
+        return JSON.parse(localStorage.getItem(key)) ?? fallback;
+      } catch {
+        return fallback;
+      }
+    }
 
-      const openOverlayModal = async () => {
-        await OBR.modal.open({
-          id: OVERLAY_MODAL_ID,
-          url: `${window.location.pathname}?mode=overlay`,
-          width: Number(layoutConfig.width || 440),
-          height: Number(layoutConfig.height || 260),
-          hideBackdrop: true,
-          disablePointerEvents: false
-        });
+    function normalizeLayout(value) {
+      const choices = {
+        size: ["small", "medium", "large"],
+        width: [340, 440, 580],
+        height: [180, 260, 380],
+        align: ["flex-start", "flex-end"],
+        position: ["top-left", "top-right", "center", "bottom-left", "bottom-right"]
+      };
+      return Object.fromEntries(Object.entries(choices).map(([key, options]) => {
+        const selected = options.find((option) => String(option) === String(value?.[key]));
+        return [key, selected ?? DEFAULT_LAYOUT[key]];
+      }));
+    }
+
+    async function initBackground() {
+      let layout = normalizeLayout(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT));
+      let metadata;
+      let openLayout;
+      let expiryTimer;
+      let updates = Promise.resolve();
+
+      const refresh = () => {
+        updates = updates.then(async () => {
+          clearTimeout(expiryTimer);
+          const messages = activeMessages(metadata);
+          if (!messages.length) {
+            if (openLayout) {
+              await OBR.popover.close(OVERLAY_ID);
+              openLayout = undefined;
+            }
+            return;
+          }
+
+          const lastExpiry = Math.max(...messages.map((message) => message.deliveredAt + message.duration));
+          if (messages.every((message) => message.duration > 0)) {
+            expiryTimer = setTimeout(refresh, Math.max(0, lastExpiry - Date.now()));
+          }
+
+          if (openLayout === layout) return;
+          if (openLayout) {
+            await OBR.popover.close(OVERLAY_ID);
+            openLayout = undefined;
+          }
+          const nextLayout = layout;
+          await openOverlay(nextLayout);
+          openLayout = nextLayout;
+        }).catch(console.error);
       };
 
-      OBR.broadcast.onMessage(CHANNEL_OPEN, async () => {
-        await openOverlayModal();
+      OBR.broadcast.onMessage(LAYOUT_CHANNEL, ({ data }) => {
+        layout = normalizeLayout(data);
+        refresh();
       });
 
-      OBR.room.onMetadataChange((meta) => {
-        const list = Array.isArray(meta?.[META_KEY]) ? meta[META_KEY] : [];
-        for (const m of list) {
-          if (!seenIds.has(m.id)) {
-            seenIds.add(m.id);
-            localHistory.push(m);
-          }
-        }
-        renderHistory();
+      await watchMetadata((nextMetadata) => {
+        metadata = nextMetadata;
+        refresh();
       });
+    }
 
-      async function dispatchMessage({ text, color, duration }) {
-        const cleanText = (text || "").trim();
-        if (!cleanText) return;
+    async function openOverlay(layout) {
+      const [viewportWidth, viewportHeight] = await Promise.all([
+        OBR.viewport.getWidth(),
+        OBR.viewport.getHeight()
+      ]);
+      const gap = 16;
+      const width = Math.min(layout.width, Math.max(1, viewportWidth - 2 * gap));
+      const height = Math.min(layout.height, Math.max(1, viewportHeight - 2 * gap));
+      const [vertical, horizontal] = layout.position.split("-");
+      const left = horizontal === "left" ? gap : horizontal === "right"
+        ? viewportWidth - width - gap : (viewportWidth - width) / 2;
+      const top = vertical === "top" ? gap : vertical === "bottom"
+        ? viewportHeight - height - gap : (viewportHeight - height) / 2;
+      const url = new URL("index.html", window.location.href);
+      url.search = new URLSearchParams({ mode: "overlay", size: layout.size, align: layout.align });
 
-        const sender = await OBR.player.getName();
-        const now = Date.now();
-        const msg = {
-          id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
-          sender,
-          text: cleanText,
-          color: color || "#bb86fc",
-          duration: Number(duration || 0),
-          deliveredAt: now
-        };
+      await OBR.popover.open({
+        id: OVERLAY_ID,
+        url: url.href,
+        width,
+        height,
+        anchorReference: "POSITION",
+        anchorPosition: { left, top },
+        transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
+        hidePaper: true,
+        disableClickAway: true
+      });
+    }
 
-        seenIds.add(msg.id);
-        localHistory.push(msg);
-        renderHistory();
+    function initPopoverController() {
+      const input = document.getElementById("msg-input");
+      const color = document.getElementById("color-input");
+      const duration = document.getElementById("duration-select");
+      const historyList = document.getElementById("chat-history");
+      const sendButton = document.getElementById("send-btn");
+      const status = document.getElementById("status");
+      const settings = Object.fromEntries(Object.keys(DEFAULT_LAYOUT)
+        .map((key) => [key, document.getElementById(`${key}-select`)]));
 
-        const meta = await OBR.room.getMetadata();
-        const current = Array.isArray(meta?.[META_KEY]) ? meta[META_KEY] : [];
-        const active = current.filter((m) => m.duration === 0 || (m.deliveredAt + m.duration) > now);
-        active.push(msg);
-
-        await OBR.room.setMetadata({ [META_KEY]: active });
-
-        await OBR.broadcast.sendMessage(CHANNEL_OPEN, { id: msg.id });
-        await openOverlayModal();
+      const savedLayout = normalizeLayout(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT));
+      for (const [key, select] of Object.entries(settings)) {
+        select.value = String(savedLayout[key]);
       }
 
-      function renderHistory() {
-        historyEl.innerHTML = "";
-        for (const item of localHistory) {
-          const div = document.createElement("div");
-          div.className = "msg-item";
-          div.style.setProperty("--msg-color", item.color);
-          div.title = "Kliknutím odešleš zprávu znovu";
+      const history = [];
+      const seenIds = new Set();
+      let sending = false;
 
-          const timeStr = new Date(item.deliveredAt).toLocaleTimeString([], {
+      const showStatus = (message) => {
+        status.textContent = message;
+        status.hidden = !message;
+      };
+
+      const renderHistory = () => {
+        historyList.replaceChildren();
+        for (const item of history) {
+          const row = document.createElement("button");
+          row.type = "button";
+          row.className = "msg-item";
+          row.style.textAlign = "left";
+          row.style.setProperty("--msg-color", item.color);
+
+          const meta = document.createElement("span");
+          meta.className = "msg-meta";
+          const sender = document.createElement("span");
+          sender.className = "msg-sender";
+          sender.textContent = item.sender;
+          const time = new Date(item.deliveredAt).toLocaleTimeString([], {
             hour: "2-digit",
             minute: "2-digit"
           });
-          const durLabel = item.duration === 0 ? "trvale" : `${Math.round(item.duration / 1000)} s`;
+          const durationLabel = item.duration === 0 ? "trvale" : `${Math.round(item.duration / 1000)} s`;
+          const details = document.createElement("span");
+          details.append(sender, ` · ${time} · ${durationLabel}`);
+          meta.append(details);
+          const body = document.createElement("span");
+          body.className = "msg-body";
+          body.textContent = item.text;
 
-          div.innerHTML = `
-            <div class="msg-meta">
-              <span><span class="msg-sender">${escapeHtml(item.sender)}</span> · ${timeStr} · ${durLabel}</span>
-              <span>↻ znovu</span>
-            </div>
-            <div class="msg-body">${escapeHtml(item.text)}</div>
-          `;
-
-          div.addEventListener("click", async () => {
-            await dispatchMessage({
-              text: item.text,
-              color: item.color,
-              duration: item.duration
-            });
-          });
-
-          historyEl.appendChild(div);
+          row.append(meta, body);
+          row.title = "Kliknutím odešleš zprávu znovu";
+          row.addEventListener("click", () => sendMessage(item));
+          historyList.append(row);
         }
-        historyEl.scrollTop = historyEl.scrollHeight;
-      }
+        historyList.scrollTop = historyList.scrollHeight;
+      };
 
-      sendBtn.addEventListener("click", async () => {
-        await dispatchMessage({
-          text: inputEl.value,
-          color: colorInput.value,
-          duration: Number(durationSelect.value)
-        });
-        inputEl.value = "";
-        inputEl.focus();
+      const rememberMessages = (messages) => {
+        let changed = false;
+        for (const item of messages) {
+          if (seenIds.has(item.id)) continue;
+          seenIds.add(item.id);
+          history.push(item);
+          changed = true;
+        }
+        if (changed) renderHistory();
+      };
+
+      const sendMessage = async (draft, fromInput = false) => {
+        if (sending || !draft.text.trim()) return;
+
+        sending = true;
+        sendButton.disabled = true;
+        showStatus("");
+        try {
+          const sender = await OBR.player.getName();
+          const meta = await OBR.room.getMetadata();
+          const item = {
+            id: crypto.randomUUID(),
+            sender,
+            text: draft.text.trim(),
+            color: draft.color,
+            duration: draft.duration,
+            deliveredAt: Date.now()
+          };
+          await OBR.room.setMetadata({ [META_KEY]: [...activeMessages(meta), item] });
+
+          if (fromInput && input.value === draft.text) input.value = "";
+          rememberMessages([item]);
+        } catch (error) {
+          console.error(error);
+          showStatus("Zprávu se nepodařilo odeslat.");
+        } finally {
+          sending = false;
+          sendButton.disabled = false;
+        }
+      };
+
+      const sendDraft = () => sendMessage({
+        text: input.value,
+        color: color.value,
+        duration: Number(duration.value)
+      }, true);
+
+      sendButton.addEventListener("click", () => {
+        sendDraft();
+        input.focus();
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        if (!event.repeat) sendDraft();
       });
 
-      inputEl.addEventListener("keydown", async (e) => {
-        if (e.key === "Enter" && !e.shiftKey) {
-          e.preventDefault();
-          await dispatchMessage({
-            text: inputEl.value,
-            color: colorInput.value,
-            duration: Number(durationSelect.value)
-          });
-          inputEl.value = "";
+      document.getElementById("apply-layout-btn").addEventListener("click", async () => {
+        const layout = normalizeLayout(Object.fromEntries(Object.entries(settings)
+          .map(([key, select]) => [key, select.value])));
+        try {
+          localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+          await OBR.broadcast.sendMessage(LAYOUT_CHANNEL, layout, { destination: "LOCAL" });
+          showStatus("Vzhled uložen.");
+        } catch (error) {
+          console.error(error);
+          showStatus("Vzhled se nepodařilo použít.");
         }
       });
 
-      clearHistoryBtn.addEventListener("click", () => {
-        localHistory.length = 0;
+      document.getElementById("clear-history-btn").addEventListener("click", () => {
+        history.length = 0;
         renderHistory();
       });
 
-      applyLayoutBtn.addEventListener("click", () => {
-        layoutConfig = {
-          size: sizeSelect.value,
-          width: Number(widthSelect.value || 440),
-          height: Number(heightSelect.value || 260),
-          align: alignSelect.value
-        };
-        saveLayout(layoutConfig);
+      document.getElementById("hide-all-btn").addEventListener("click", async () => {
+        if (sending) return;
+        try {
+          await OBR.room.setMetadata({ [META_KEY]: [] });
+          showStatus("");
+        } catch (error) {
+          console.error(error);
+          showStatus("Zprávy se nepodařilo skrýt.");
+        }
       });
 
-      hideAllBtn.addEventListener("click", async () => {
-        await OBR.room.setMetadata({ [META_KEY]: [] });
-        await OBR.modal.close(OVERLAY_MODAL_ID);
-      });
-    }
-
-    function loadSavedLayout() {
-      try {
-        const raw = localStorage.getItem("obr_screenchat_layout_v3");
-        return raw ? { ...DEFAULT_LAYOUT, ...JSON.parse(raw) } : { ...DEFAULT_LAYOUT };
-      } catch (_) {
-        return { ...DEFAULT_LAYOUT };
-      }
-    }
-
-    function saveLayout(cfg) {
-      try {
-        localStorage.setItem("obr_screenchat_layout_v3", JSON.stringify(cfg));
-      } catch (_) {}
-    }
-
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, (m) => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[m]));
+      watchMetadata((metadata) => rememberMessages(activeMessages(metadata))).catch(console.error);
     }
   </script>
 </body>
