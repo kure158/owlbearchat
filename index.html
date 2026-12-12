@@ -21,6 +21,14 @@
       font-family: system-ui, -apple-system, sans-serif;
     }
 
+    :is(#popover-ui, #chat-history, #msg-input, #chat-anchor) {
+      scrollbar-width: none;
+    }
+
+    :is(#popover-ui, #chat-history, #msg-input, #chat-anchor)::-webkit-scrollbar {
+      display: none;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
@@ -159,8 +167,8 @@
     }
 
     button.send-btn {
-      background: var(--accent);
-      color: #141418;
+      background: var(--border);
+      color: var(--text);
       font-weight: 700;
       border: none;
       cursor: pointer;
@@ -396,10 +404,6 @@
         padding: 0;
       }
 
-      .chat-box-anchor {
-        scrollbar-width: none;
-      }
-
       .chat-box-anchor .bubble {
         padding: 2px;
         border-left-width: 1.5px;
@@ -432,7 +436,7 @@
     <textarea id="msg-input" placeholder="Napiš zprávu... (Enter = odeslat, Shift+Enter = nový řádek)"></textarea>
 
     <div class="row">
-      <input type="color" id="color-input" value="#bb86fc" title="Barva zprávy" />
+      <input type="color" id="color-input" value="#bb86fc" title="Barva nové zprávy (výchozí podle Owlbearu)" />
       <select id="duration-select" title="Doba zobrazení">
         <option value="5000">5 s</option>
         <option value="10000" selected>10 s</option>
@@ -458,7 +462,7 @@
         </div>
         <div class="field">
           <label for="width-range">Šířka okna · <output for="width-range" id="width-value">440 px</output></label>
-          <input type="range" id="width-range" min="20" max="600" step="1" value="440" />
+          <input type="range" id="width-range" min="120" max="600" step="1" value="440" />
         </div>
         <div class="field">
           <label for="height-range">Výška okna · <output for="height-range" id="height-value">260 px</output></label>
@@ -486,7 +490,7 @@
         <button class="small-btn" style="flex: 1;" id="apply-layout-btn">Uložit vzhled</button>
         <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
       </div>
-      <p class="app-version">Verze 0.9.4</p>
+      <p class="app-version">Verze 0.9.5</p>
     </details>
   </div>
 
@@ -514,7 +518,7 @@
     const SEND_WINDOW_MS = 10000;
     const MAX_SENDS = 4;
     const MAX_HISTORY_SENDS = 3;
-    const DIMENSION_LIMITS = { width: [20, 600], height: [180, 380] };
+    const DIMENSION_LIMITS = { width: [120, 600], height: [180, 380] };
     const MODERATION_DURATION_MS = 5 * 60 * 1000;
 
     const DEFAULT_LAYOUT = {
@@ -867,6 +871,14 @@
         settings[key].addEventListener("input", updateValue);
       }
       let role;
+      let customColor = false;
+      const updatePlayerColor = (playerColor) => {
+        if (customColor || !/^#[0-9a-f]{6}$/i.test(playerColor)) return;
+        color.value = playerColor;
+      };
+      color.addEventListener("input", () => { customColor = true; });
+      OBR.player.getColor().then(updatePlayerColor).catch(console.error);
+
       const refreshModeration = watchTemporaryModeration(() => {
         hideAllButton.hidden = !canModerate(role);
       });
@@ -877,6 +889,7 @@
       OBR.player.onChange((player) => {
         role = player.role;
         refreshModeration();
+        updatePlayerColor(player.color);
       });
 
       const history = [];
