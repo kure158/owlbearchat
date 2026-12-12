@@ -16,7 +16,10 @@
       --border: #3c3c4e;
     }
 
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
 
     html, body {
       margin: 0;
@@ -28,7 +31,9 @@
       overflow: hidden;
     }
 
-    /* POPOVER PANEL */
+    /* =========================================
+       POPOVER PANEL (Ovládání a historie)
+       ========================================= */
     #popover-ui {
       display: flex;
       flex-direction: column;
@@ -65,8 +70,13 @@
       padding: 7px 9px;
       font-size: 0.84rem;
       cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
     }
-    .msg-item:hover { background: var(--surface-2); }
+
+    .msg-item:hover {
+      background: var(--surface-2);
+      transform: translateY(-1px);
+    }
 
     .msg-meta {
       font-size: 0.7rem;
@@ -74,9 +84,19 @@
       margin-bottom: 3px;
       display: flex;
       justify-content: space-between;
+      gap: 6px;
     }
-    .msg-sender { font-weight: 700; color: var(--msg-color, var(--accent)); }
-    .msg-body { white-space: pre-wrap; word-break: break-word; line-height: 1.35; }
+
+    .msg-sender {
+      font-weight: 700;
+      color: var(--msg-color, var(--accent));
+    }
+
+    .msg-body {
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.35;
+    }
 
     textarea {
       width: 100%;
@@ -89,9 +109,17 @@
       resize: none;
       font-size: 0.86rem;
     }
-    textarea:focus { outline: none; border-color: var(--accent); }
 
-    .row { display: flex; gap: 6px; align-items: center; }
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
 
     select, input[type="number"], input[type="color"], button {
       background: var(--surface);
@@ -101,8 +129,18 @@
       padding: 6px 8px;
       font-size: 0.78rem;
     }
-    select, input[type="number"] { flex: 1; min-width: 0; }
-    input[type="color"] { width: 36px; height: 30px; padding: 2px; cursor: pointer; }
+
+    select, input[type="number"] {
+      flex: 1;
+      min-width: 0;
+    }
+
+    input[type="color"] {
+      width: 36px;
+      height: 30px;
+      padding: 2px;
+      cursor: pointer;
+    }
 
     button.send-btn {
       background: var(--accent);
@@ -112,12 +150,26 @@
       cursor: pointer;
       padding: 7px 12px;
     }
-    button.small-btn { padding: 5px 8px; font-size: 0.74rem; cursor: pointer; }
+
+    button.send-btn:hover {
+      filter: brightness(1.06);
+    }
+
+    button.small-btn {
+      padding: 5px 8px;
+      font-size: 0.74rem;
+      cursor: pointer;
+    }
+
     button.danger-btn {
       background: transparent;
       border-color: var(--danger);
       color: var(--danger);
       cursor: pointer;
+    }
+
+    button.danger-btn:hover {
+      background: rgba(207, 102, 121, 0.14);
     }
 
     details.display-settings {
@@ -126,36 +178,66 @@
       border-radius: 7px;
       padding: 6px 8px;
     }
+
     details.display-settings summary {
       cursor: pointer;
       font-size: 0.76rem;
       font-weight: 600;
       user-select: none;
     }
+
     .settings-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 6px;
       margin-top: 8px;
     }
-    .field { display: flex; flex-direction: column; gap: 2px; }
-    .field label { font-size: 0.68rem; color: var(--muted); }
 
-    /* OVERLAY REŽIM NAD MAPOU */
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .field label {
+      font-size: 0.68rem;
+      color: var(--muted);
+    }
+
+    /* =========================================
+       OVERLAY REŽIM (Malé průhledné okno se zprávami)
+       ========================================= */
     html.overlay-mode,
-    html.overlay-mode body,
-    html.overlay-mode #overlay-ui {
+    html.overlay-mode body {
       background: transparent !important;
       background-color: transparent !important;
     }
 
-    .chat-box-anchor {
-      position: fixed;
-      pointer-events: auto;
-      max-height: 75vh;
+    html.overlay-mode #popover-ui {
+      display: none !important;
+    }
+
+    #overlay-ui {
+      display: none;
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      padding: 6px;
+    }
+
+    html.overlay-mode #overlay-ui {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+    }
+
+    .chat-box-anchor {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 6px;
       overflow-y: auto;
       padding: 4px;
     }
@@ -167,18 +249,25 @@
       padding-bottom: 6px;
       border-bottom: 1px dashed rgba(255, 255, 255, 0.25);
     }
-    .pinned-section.has-items { display: flex; }
+
+    .pinned-section.has-items {
+      display: flex;
+    }
 
     .pinned-label {
       font-size: 0.66rem;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      color: rgba(255, 255, 255, 0.8);
+      color: rgba(255, 255, 255, 0.85);
       font-weight: 700;
-      text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
     }
 
-    .stream-section { display: flex; flex-direction: column; gap: 6px; }
+    .stream-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
 
     .bubble {
       background: rgba(24, 24, 31, 0.94);
@@ -187,8 +276,12 @@
       border-radius: 9px;
       padding: 8px 11px;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+      animation: fadeIn 0.2s ease-out;
     }
-    .bubble.pinned { background: rgba(34, 28, 46, 0.96); }
+
+    .bubble.pinned {
+      background: rgba(34, 28, 46, 0.96);
+    }
 
     .bubble-header {
       display: flex;
@@ -197,8 +290,19 @@
       gap: 8px;
       margin-bottom: 3px;
     }
-    .bubble-sender { font-weight: 700; color: var(--bubble-color, var(--accent)); }
-    .bubble-right { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+
+    .bubble-sender {
+      font-weight: 700;
+      color: var(--bubble-color, var(--accent));
+    }
+
+    .bubble-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+    }
+
     .bubble-close {
       background: none;
       border: none;
@@ -206,9 +310,18 @@
       cursor: pointer;
       padding: 0 3px;
       font-size: 1rem;
+      line-height: 1;
     }
-    .bubble-close:hover { color: var(--danger); }
-    .bubble-text { white-space: pre-wrap; word-break: break-word; line-height: 1.35; }
+
+    .bubble-close:hover {
+      color: var(--danger);
+    }
+
+    .bubble-text {
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.35;
+    }
 
     .bubble-progress-wrap {
       height: 2px;
@@ -217,6 +330,7 @@
       margin-top: 6px;
       overflow: hidden;
     }
+
     .bubble-progress {
       height: 100%;
       width: 100%;
@@ -225,16 +339,27 @@
       transition-timing-function: linear;
     }
 
+    /* Velikosti textu bublin */
     .size-small .bubble { padding: 6px 9px; font-size: 0.8rem; }
     .size-small .bubble-header { font-size: 0.7rem; }
+
     .size-medium .bubble { padding: 8px 11px; font-size: 0.95rem; }
     .size-medium .bubble-header { font-size: 0.76rem; }
+
     .size-large .bubble { padding: 11px 14px; font-size: 1.15rem; }
     .size-large .bubble-header { font-size: 0.84rem; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
   </style>
 </head>
 <body>
 
+  <!-- =========================================
+       OVLÁDACÍ PANEL (POPOVER)
+       ========================================= -->
   <div id="popover-ui">
     <div class="section-title">
       <span>Historie (kliknutím odešleš znovu)</span>
@@ -243,11 +368,11 @@
 
     <div id="chat-history"></div>
 
-    <textarea id="msg-input" placeholder="Napiš zprávu... (Enter = odeslat)"></textarea>
+    <textarea id="msg-input" placeholder="Napiš zprávu... (Enter = odeslat, Shift+Enter = nový řádek)"></textarea>
 
     <div class="row">
       <input type="color" id="color-input" value="#bb86fc" title="Barva zprávy" />
-      <select id="duration-select">
+      <select id="duration-select" title="Doba zobrazení">
         <option value="5000">5 s</option>
         <option value="10000" selected>10 s</option>
         <option value="20000">20 s</option>
@@ -258,7 +383,7 @@
     </div>
 
     <details class="display-settings">
-      <summary>Okno příchozích zpráv (velikost a pozice)</summary>
+      <summary>Okno příchozích zpráv (velikost a rozměry)</summary>
       <div class="settings-grid">
         <div class="field">
           <label for="size-select">Velikost písma</label>
@@ -269,25 +394,26 @@
           </select>
         </div>
         <div class="field">
-          <label for="position-select">Umístění</label>
-          <select id="position-select">
-            <option value="bottom-left" selected>Vlevo dole</option>
-            <option value="bottom-right">Vpravo dole</option>
-            <option value="top-left">Vlevo nahoře</option>
-            <option value="top-right">Vpravo nahoře</option>
-            <option value="top-center">Nahoře uprostřed</option>
+          <label for="width-select">Šířka okna</label>
+          <select id="width-select">
+            <option value="340">340 px</option>
+            <option value="440" selected>440 px</option>
+            <option value="580">580 px</option>
           </select>
         </div>
         <div class="field">
-          <label for="offset-input">Odsazení od okraje (px)</label>
-          <input type="number" id="offset-input" min="0" max="300" step="2" value="40" />
+          <label for="height-select">Výška okna</label>
+          <select id="height-select">
+            <option value="180">Nízké (180 px)</option>
+            <option value="260" selected>Střední (260 px)</option>
+            <option value="380">Vysoké (380 px)</option>
+          </select>
         </div>
         <div class="field">
-          <label for="width-select">Šířka okna</label>
-          <select id="width-select">
-            <option value="320">320 px</option>
-            <option value="400" selected>400 px</option>
-            <option value="520">520 px</option>
+          <label for="align-select">Zarovnání zpráv</label>
+          <select id="align-select">
+            <option value="flex-end" selected>Odspodu</option>
+            <option value="flex-start">Shora</option>
           </select>
         </div>
       </div>
@@ -298,6 +424,9 @@
     </details>
   </div>
 
+  <!-- =========================================
+       OKNO PŘÍCHOZÍCH ZPRÁV (OVERLAY MODAL)
+       ========================================= -->
   <div id="overlay-ui">
     <div class="chat-box-anchor size-medium" id="chat-anchor">
       <div class="pinned-section" id="pinned-section">
@@ -317,9 +446,9 @@
 
     const DEFAULT_LAYOUT = {
       size: "medium",
-      position: "bottom-left",
-      offset: 40,
-      width: 400
+      width: 440,
+      height: 260,
+      align: "flex-end"
     };
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -327,9 +456,6 @@
 
     if (isOverlay) {
       document.documentElement.classList.add("overlay-mode");
-      document.body.classList.add("overlay-mode");
-      document.getElementById("popover-ui").style.display = "none";
-      document.getElementById("overlay-ui").style.display = "block";
     }
 
     OBR.onReady(async () => {
@@ -341,7 +467,7 @@
     });
 
     // =====================================================
-    // 1. OVERLAY: Čte zprávy z Room Metadata (spolehlivé pro všechny)
+    // 1. OVERLAY: Čte zprávy z Room Metadata
     // =====================================================
     async function initOverlayFeed() {
       const anchor = document.getElementById("chat-anchor");
@@ -350,43 +476,11 @@
       const timedList = document.getElementById("timed-list");
 
       const layout = loadSavedLayout();
-      applyAnchorStyle(anchor, layout);
+      anchor.classList.remove("size-small", "size-medium", "size-large");
+      anchor.classList.add(`size-${layout.size || "medium"}`);
+      anchor.style.justifyContent = layout.align || "flex-end";
 
       const timers = new Map();
-
-      const syncFromMetadata = async (metadata) => {
-        const rawList = Array.isArray(metadata?.[META_KEY]) ? metadata[META_KEY] : [];
-        const now = Date.now();
-
-        // Vyfiltrujeme neexpirované zprávy
-        const valid = rawList.filter((m) => m.duration === 0 || (m.deliveredAt + m.duration) > now);
-
-        // Nastavíme časovače pro dočasné zprávy
-        for (const [id, t] of timers.entries()) {
-          if (!valid.some((m) => m.id === id)) {
-            clearTimeout(t);
-            timers.delete(id);
-          }
-        }
-
-        for (const m of valid) {
-          if (m.duration > 0 && !timers.has(m.id)) {
-            const remaining = Math.max(50, (m.deliveredAt + m.duration) - now);
-            const t = setTimeout(async () => {
-              timers.delete(m.id);
-              await removeMessageFromRoom(m.id);
-            }, remaining);
-            timers.set(m.id, t);
-          }
-        }
-
-        if (valid.length === 0) {
-          await OBR.modal.close(OVERLAY_MODAL_ID);
-          return;
-        }
-
-        renderMessages(valid);
-      };
 
       const removeMessageFromRoom = async (id) => {
         const meta = await OBR.room.getMetadata();
@@ -485,238 +579,10 @@
         return el;
       };
 
-      // Reaguje na každou změnu zpráv v místnosti
-      OBR.room.onMetadataChange(syncFromMetadata);
-
-      // Načte stav hned při otevření modalu
-      const initialMeta = await OBR.room.getMetadata();
-      await syncFromMetadata(initialMeta);
-    }
-
-    // =====================================================
-    // 2. POPOVER: Odesílání, historie a nastavení okna
-    // =====================================================
-    async function initPopoverController() {
-      const historyEl = document.getElementById("chat-history");
-      const clearHistoryBtn = document.getElementById("clear-history-btn");
-      const inputEl = document.getElementById("msg-input");
-      const colorInput = document.getElementById("color-input");
-      const durationSelect = document.getElementById("duration-select");
-      const sendBtn = document.getElementById("send-btn");
-
-      const sizeSelect = document.getElementById("size-select");
-      const positionSelect = document.getElementById("position-select");
-      const offsetInput = document.getElementById("offset-input");
-      const widthSelect = document.getElementById("width-select");
-      const applyLayoutBtn = document.getElementById("apply-layout-btn");
-      const hideAllBtn = document.getElementById("hide-all-btn");
-
-      let layoutConfig = loadSavedLayout();
-      sizeSelect.value = layoutConfig.size;
-      positionSelect.value = layoutConfig.position;
-      offsetInput.value = layoutConfig.offset;
-      widthSelect.value = String(layoutConfig.width);
-
-      const localHistory = [];
-      const seenIds = new Set();
-
-      const openOverlayForAll = async () => {
-        await OBR.modal.open({
-          id: OVERLAY_MODAL_ID,
-          url: `${window.location.pathname}?mode=overlay`,
-          fullScreen: true,
-          hideBackdrop: true,
-          disablePointerEvents: false
-        });
-      };
-
-      // Když jiný hráč pošle zprávu, otevře se overlay i u nás
-      OBR.broadcast.onMessage(CHANNEL_OPEN, async () => {
-        await openOverlayForAll();
-      });
-
-      // Sledování metadat pro doplnění historie od ostatních hráčů
-      OBR.room.onMetadataChange((meta) => {
-        const list = Array.isArray(meta?.[META_KEY]) ? meta[META_KEY] : [];
-        for (const m of list) {
-          if (!seenIds.has(m.id)) {
-            seenIds.add(m.id);
-            localHistory.push(m);
-          }
-        }
-        renderHistory();
-      });
-
-      async function dispatchMessage({ text, color, duration }) {
-        const cleanText = (text || "").trim();
-        if (!cleanText) return;
-
-        const sender = await OBR.player.getName();
+      const syncFromMetadata = async (metadata) => {
+        const rawList = Array.isArray(metadata?.[META_KEY]) ? metadata[META_KEY] : [];
         const now = Date.now();
-        const msg = {
-          id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
-          sender,
-          text: cleanText,
-          color: color || "#bb86fc",
-          duration: Number(duration || 0),
-          deliveredAt: now
-        };
 
-        seenIds.add(msg.id);
-        localHistory.push(msg);
-        renderHistory();
+        const valid = rawList.filter((m) => m.duration === 0 || (m.deliveredAt + m.duration) > now);
 
-        // Uložíme do Room Metadata (zachováme jen dosud platné zprávy + novou)
-        const meta = await OBR.room.getMetadata();
-        const current = Array.isArray(meta?.[META_KEY]) ? meta[META_KEY] : [];
-        const active = current.filter((m) => m.duration === 0 || (m.deliveredAt + m.duration) > now);
-        active.push(msg);
-
-        await OBR.room.setMetadata({ [META_KEY]: active });
-
-        // Otevřeme overlay u sebe i ostatním hráčům
-        await OBR.broadcast.sendMessage(CHANNEL_OPEN, { id: msg.id });
-        await openOverlayForAll();
-      }
-
-      function renderHistory() {
-        historyEl.innerHTML = "";
-        for (const item of localHistory) {
-          const div = document.createElement("div");
-          div.className = "msg-item";
-          div.style.setProperty("--msg-color", item.color);
-          div.title = "Kliknutím odešleš zprávu znovu";
-
-          const timeStr = new Date(item.deliveredAt).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit"
-          });
-          const durLabel = item.duration === 0 ? "trvale" : `${Math.round(item.duration / 1000)} s`;
-
-          div.innerHTML = `
-            <div class="msg-meta">
-              <span><span class="msg-sender">${escapeHtml(item.sender)}</span> · ${timeStr} · ${durLabel}</span>
-              <span>↻ znovu</span>
-            </div>
-            <div class="msg-body">${escapeHtml(item.text)}</div>
-          `;
-
-          div.addEventListener("click", async () => {
-            await dispatchMessage({
-              text: item.text,
-              color: item.color,
-              duration: item.duration
-            });
-          });
-
-          historyEl.appendChild(div);
-        }
-        historyEl.scrollTop = historyEl.scrollHeight;
-      }
-
-      sendBtn.addEventListener("click", async () => {
-        await dispatchMessage({
-          text: inputEl.value,
-          color: colorInput.value,
-          duration: Number(durationSelect.value)
-        });
-        inputEl.value = "";
-        inputEl.focus();
-      });
-
-      inputEl.addEventListener("keydown", async (e) => {
-        if (e.key === "Enter" && !e.shiftKey) {
-          e.preventDefault();
-          await dispatchMessage({
-            text: inputEl.value,
-            color: colorInput.value,
-            duration: Number(durationSelect.value)
-          });
-          inputEl.value = "";
-        }
-      });
-
-      clearHistoryBtn.addEventListener("click", () => {
-        localHistory.length = 0;
-        renderHistory();
-      });
-
-      applyLayoutBtn.addEventListener("click", () => {
-        layoutConfig = {
-          size: sizeSelect.value,
-          position: positionSelect.value,
-          offset: Math.max(0, Math.min(300, Number(offsetInput.value || 40))),
-          width: Number(widthSelect.value || 400)
-        };
-        saveLayout(layoutConfig);
-      });
-
-      hideAllBtn.addEventListener("click", async () => {
-        await OBR.room.setMetadata({ [META_KEY]: [] });
-        await OBR.modal.close(OVERLAY_MODAL_ID);
-      });
-    }
-
-    function applyAnchorStyle(el, cfg) {
-      el.classList.remove("size-small", "size-medium", "size-large");
-      el.classList.add(`size-${cfg.size || "medium"}`);
-      el.style.width = `${cfg.width || 400}px`;
-
-      const offset = `${Number(cfg.offset ?? 40)}px`;
-      const sideOffset = "20px";
-
-      el.style.top = "auto";
-      el.style.bottom = "auto";
-      el.style.left = "auto";
-      el.style.right = "auto";
-      el.style.transform = "none";
-
-      switch (cfg.position) {
-        case "bottom-right":
-          el.style.bottom = offset;
-          el.style.right = sideOffset;
-          break;
-        case "top-left":
-          el.style.top = offset;
-          el.style.left = sideOffset;
-          break;
-        case "top-right":
-          el.style.top = offset;
-          el.style.right = sideOffset;
-          break;
-        case "top-center":
-          el.style.top = offset;
-          el.style.left = "50%";
-          el.style.transform = "translateX(-50%)";
-          break;
-        case "bottom-left":
-        default:
-          el.style.bottom = offset;
-          el.style.left = sideOffset;
-          break;
-      }
-    }
-
-    function loadSavedLayout() {
-      try {
-        const raw = localStorage.getItem("obr_screenchat_layout_v2");
-        return raw ? { ...DEFAULT_LAYOUT, ...JSON.parse(raw) } : { ...DEFAULT_LAYOUT };
-      } catch (_) {
-        return { ...DEFAULT_LAYOUT };
-      }
-    }
-
-    function saveLayout(cfg) {
-      try {
-        localStorage.setItem("obr_screenchat_layout_v2", JSON.stringify(cfg));
-      } catch (_) {}
-    }
-
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, (m) => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[m]));
-    }
-  </script>
-</body>
-</html>
+        for (
