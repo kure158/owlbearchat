@@ -490,7 +490,7 @@
         <button class="small-btn" style="flex: 1;" id="apply-layout-btn">Uložit vzhled</button>
         <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
       </div>
-      <p class="app-version">Verze 0.9.7</p>
+      <p class="app-version">Verze 0.9.8</p>
     </details>
   </div>
 
@@ -845,6 +845,8 @@
       });
     }
 
+    let spellWindowOffset = 0;
+
     async function openSpellLookup(query) {
       const [viewportWidth, viewportHeight] = await Promise.all([
         OBR.viewport.getWidth(),
@@ -852,19 +854,24 @@
       ]);
       const width = Math.min(480, Math.max(1, viewportWidth - 32));
       const height = Math.min(500, Math.max(1, viewportHeight - 32));
+      const offset = spellWindowOffset * 24;
+      const left = Math.min((viewportWidth - width) / 2 + offset, (viewportWidth - width) - 16);
+      const top = Math.min((viewportHeight - height) / 2 + offset, (viewportHeight - height) - 16);
+      const id = `com.custom.screenchat.spell.${crypto.randomUUID()}`;
       const url = new URL("spell.html", window.location.href);
-      url.searchParams.set("q", query);
+      url.search = new URLSearchParams({ q: query, id, left, top, height });
       await OBR.popover.open({
-        id: "com.custom.screenchat.spell",
+        id,
         url: url.href,
         width,
         height,
         anchorReference: "POSITION",
-        anchorPosition: { left: (viewportWidth - width) / 2, top: (viewportHeight - height) / 2 },
+        anchorPosition: { left, top },
         transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
         hidePaper: true,
         disableClickAway: true
       });
+      spellWindowOffset = (spellWindowOffset + 1) % 5;
     }
 
     function initPopoverController() {
