@@ -142,15 +142,11 @@
     .field label { font-size: 0.68rem; color: var(--muted); }
 
     /* OVERLAY REŽIM NAD MAPOU */
-    html.overlay-mode, body.overlay-mode {
+    html.overlay-mode,
+    html.overlay-mode body,
+    html.overlay-mode #overlay-ui {
       background: transparent !important;
-    }
-
-    #overlay-ui {
-      display: none;
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
+      background-color: transparent !important;
     }
 
     .chat-box-anchor {
