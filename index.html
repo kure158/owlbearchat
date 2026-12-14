@@ -115,7 +115,8 @@
     #bestiary-library { list-style: none; padding: 0; }
     #bestiary-library li + li { margin-top: 5px; }
     #bestiary-library li { display: flex; gap: 5px; }
-    #bestiary-library li > :first-child { flex: 1; text-align: left; }
+    #bestiary-library li > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align: left; }
+    #bestiary-library li > .icon-button { flex-shrink: 0; }
     .creature-custom { color: var(--muted); font-weight: 400; font-size: 0.85em; }
     #creature-edit-form fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 0; min-width: 0; }
     #creature-edit-form fieldset { display: grid; gap: 7px; padding: 8px; }
@@ -166,6 +167,7 @@
     .stat-action .creature-action-roll button { margin: 0; }
     .creature-roll-gap { flex: 0 0 auto; }
     .spell-match-full { display: block; white-space: normal; overflow-wrap: anywhere; color: var(--text); }
+    #creature-matches { max-width: 100%; }
     .critical-hit {
       position: absolute; top: calc(100% - 16px); left: 0; white-space: nowrap;
       color: var(--danger); font-weight: 700; font-size: 0.72rem; pointer-events: none;
@@ -195,7 +197,11 @@
     .dice-bonus-row { margin-block: 5px; }
     .stat-icon { width: 14px; height: 14px; vertical-align: text-bottom; filter: invert(1); }
     .dice-controls input[type="number"] { width: 65px; flex: none; }
-    #dice-tab-panel fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; padding: 6px; }
+    #dice-tab-panel fieldset { min-width: 0; border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; padding: 6px; }
+    .dice-row-scroll { overflow-x: auto; scrollbar-width: none; }
+    .dice-row-scroll::-webkit-scrollbar { display: none; }
+    .dice-row-scroll > .dice-controls { width: max-content; white-space: nowrap; flex-wrap: nowrap; }
+    #dice-types { flex-wrap: nowrap; }
     #dice-tab-panel label { display: inline-flex; gap: 4px; align-items: center; }
     #dice-tab-panel input:not([type="number"]) {
       width: 100%; padding: 5px 8px; border: 1px solid var(--border);
@@ -712,17 +718,21 @@
       <div class="dice-result-slot"><output id="dice-latest" aria-live="polite" hidden></output></div>
       <fieldset>
         <legend>Hod kostkami</legend>
-        <div class="dice-controls">
-          <div class="dice-controls" id="dice-types"></div>
-          <button type="button" class="icon-button" id="dice-presets-toggle" aria-label="Rychlé presety" title="Rychlé presety" aria-expanded="false" aria-controls="dice-quick-presets"><img src="icons/table-of-contents.svg" alt="" /></button>
+        <div class="dice-row-scroll">
+          <div class="dice-controls">
+            <div class="dice-controls" id="dice-types"></div>
+            <button type="button" class="icon-button" id="dice-presets-toggle" aria-label="Rychlé presety" title="Rychlé presety" aria-expanded="false" aria-controls="dice-quick-presets"><img src="icons/table-of-contents.svg" alt="" /></button>
+          </div>
         </div>
         <ul id="dice-quick-presets" hidden></ul>
-        <div class="dice-controls dice-bonus-row">
-          <label>Bonus <input id="dice-bonus" type="number" step="1" value="0" /></label>
-          <button type="button" id="dice-adv" aria-pressed="false" title="Výhoda: vyšší ze dvou d20">ADV</button>
-          <button type="button" id="dice-dis" aria-pressed="false" title="Nevýhoda: nižší ze dvou d20">DIS</button>
-          <button type="button" class="icon-button" id="dice-roll" title="Hodit" aria-label="Hodit"><img src="icons/dice-6.svg" alt="" /></button>
-          <button type="button" class="icon-button" id="dice-reset" title="Vymazat výběr" aria-label="Vymazat výběr"><img src="icons/eraser.svg" alt="" /></button>
+        <div class="dice-row-scroll dice-bonus-row">
+          <div class="dice-controls">
+            <label>Bonus <input id="dice-bonus" type="number" step="1" value="0" /></label>
+            <button type="button" id="dice-adv" aria-pressed="false" title="Výhoda: vyšší ze dvou d20">ADV</button>
+            <button type="button" id="dice-dis" aria-pressed="false" title="Nevýhoda: nižší ze dvou d20">DIS</button>
+            <button type="button" class="icon-button" id="dice-roll" title="Hodit" aria-label="Hodit"><img src="icons/dice-6.svg" alt="" /></button>
+            <button type="button" class="icon-button" id="dice-reset" title="Vymazat výběr" aria-label="Vymazat výběr"><img src="icons/eraser.svg" alt="" /></button>
+          </div>
         </div>
       </fieldset>
       <fieldset>
@@ -803,7 +813,10 @@
     <div id="bestiary-content">
       <div id="bestiary-measure">
       <p id="creature-status" role="status" hidden></p>
-      <label id="creature-matches-row" hidden>Výsledek <select id="creature-matches"></select></label>
+      <div id="creature-matches-row" hidden>
+        <select id="creature-matches" aria-label="Výsledky hledání příšer"></select>
+        <output id="creature-match-full" class="spell-match-full"></output>
+      </div>
       <article id="creature-card" hidden>
         <div class="creature-nav" aria-label="Sekce statblocku">
           <button type="button" data-creature-page="general" aria-pressed="true">Přehled</button>
@@ -909,7 +922,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.13</p>
+      <p class="app-version">Verze 0.12.14</p>
       </div>
     </div>
   </section>
@@ -983,8 +996,8 @@
   </aside>
 
   <script type="module">
-    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.13";
+    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.14";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.14";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -998,7 +1011,7 @@
     const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
       bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID,
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.13";
+    const APP_VERSION = "0.12.14";
     const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";

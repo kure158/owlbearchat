@@ -563,6 +563,18 @@ export function initBestiary(OBR, openWindow) {
     });
   };
   const library = get("bestiary-library");
+  const downloadCreature = (creature) => {
+    const filename = creature.name.replace(/[<>:"/\\|?*\p{Cc}]/gu, "_").trim().slice(0, 100);
+    const blob = new Blob([JSON.stringify(creature, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${filename}-statblock.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const refresh = () => {
     const saved = readLibrary(key);
     library.replaceChildren();
@@ -592,6 +604,18 @@ export function initBestiary(OBR, openWindow) {
       icon.className = "trash-icon";
       icon.setAttribute("aria-hidden", "true");
       remove.append(icon);
+      const download = button(item, "", () => {
+        const latest = readLibrary(key).find(({ id }) => id === creature.id);
+        if (latest) downloadCreature(latest);
+        else showStatus(status, "Příšera už v bestiáři není.");
+      });
+      download.className = "icon-button";
+      download.title = `Stáhnout JSON: ${creature.name}`;
+      download.setAttribute("aria-label", download.title);
+      const downloadIcon = document.createElement("img");
+      downloadIcon.src = "icons/download.svg";
+      downloadIcon.alt = "";
+      download.append(downloadIcon);
       library.append(item);
     }
   };
@@ -1470,12 +1494,17 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       option.textContent = `${match.name} · ${match.source}`;
       matches.append(option);
     }
-    get("creature-matches-row").hidden = results.length === 1;
+    const matchesRow = get("creature-matches-row");
+    const fullMatch = get("creature-match-full");
+    matchesRow.hidden = false;
+    matches.hidden = results.length === 1;
     if (results.some(({ hash }) => hash === params.get("match"))) matches.value = params.get("match");
     const load = async () => {
       const number = ++request;
       const match = results[matches.selectedIndex];
       if (!match) return;
+      fullMatch.textContent = matches.selectedOptions[0].textContent;
+      matches.title = fullMatch.textContent;
       report("Načítám statblock…");
       add.disabled = true;
       card.hidden = true;

@@ -122,25 +122,43 @@ function renderResult(node, { label, detail, total }) {
 function resizeDicePanel(OBR) {
   const panel = document.getElementById("dice-tab-panel");
   const header = document.querySelector(".panel-header");
-  let baseHeight = 420;
-  let currentHeight;
+  const rows = [...panel.querySelectorAll(".dice-row-scroll > .dice-controls")];
+  const baseWidth = 320; // Default action width in manifest.json.
+  const initialSize = Promise.all([
+    OBR.action.getHeight().catch(() => 420),
+    OBR.action.getWidth().catch(() => baseWidth)
+  ]);
+  let currentHeight, currentWidth;
   let pending = Promise.resolve();
   const update = () => {
     pending = pending.then(async () => {
-      if (panel.hidden && currentHeight === undefined) return;
-      const desired = panel.hidden ? baseHeight : Math.min(baseHeight * 2,
+      const [baseHeight, initialWidth] = await initialSize;
+      currentHeight ??= baseHeight;
+      currentWidth ??= initialWidth;
+      let width = baseWidth;
+      if (!panel.hidden) {
+        const viewportWidth = await OBR.viewport.getWidth();
+        if (!panel.hidden) {
+          const requiredWidth = Math.max(...rows.map((row) =>
+            row.getBoundingClientRect().width + window.innerWidth - row.parentElement.clientWidth));
+          width = Math.min(viewportWidth, Math.max(baseWidth, Math.ceil(requiredWidth)));
+        }
+      }
+      const height = panel.hidden ? baseHeight : Math.min(baseHeight * 2,
         Math.max(baseHeight, Math.ceil(panel.scrollHeight + header.offsetHeight + 28)));
-      if (desired === currentHeight) return;
-      await OBR.action.setHeight(desired);
-      currentHeight = desired;
+      const changes = [];
+      if (height !== currentHeight) changes.push(OBR.action.setHeight(height).then(() => { currentHeight = height; }));
+      if (width !== currentWidth) changes.push(OBR.action.setWidth(width).then(() => { currentWidth = width; }));
+      for (const result of await Promise.allSettled(changes)) {
+        if (result.status === "rejected") console.error(result.reason);
+      }
     }).catch(console.error);
   };
-  OBR.action.getHeight().then((height) => {
-    if (Number.isFinite(height) && height > 0) baseHeight = height;
-    update();
-  }).catch(console.error);
-  new ResizeObserver(update).observe(panel);
+  const observer = new ResizeObserver(update);
+  observer.observe(panel);
+  for (const row of rows) observer.observe(row);
   new MutationObserver(update).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+  update();
 }
 
 function storedList(key) {
