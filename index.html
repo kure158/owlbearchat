@@ -116,6 +116,7 @@
     #bestiary-library li + li { margin-top: 5px; }
     #bestiary-library li { display: flex; gap: 5px; }
     #bestiary-library li > :first-child { flex: 1; text-align: left; }
+    .creature-custom { color: var(--muted); font-weight: 400; font-size: 0.85em; }
     #creature-edit-form fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 0; min-width: 0; }
     #creature-edit-form textarea { resize: vertical; height: auto; max-height: none; }
     #creature-edit-form[hidden] { display: none; }
@@ -863,7 +864,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.5</p>
+      <p class="app-version">Verze 0.12.6</p>
       </div>
     </div>
   </section>
@@ -938,7 +939,7 @@
 
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
-    import { initBestiary, initBestiaryWindow, initTokenMenus, initTokenPicker } from "./bestiary.js";
+    import { initBestiary, initBestiaryWindow, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.6";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -952,6 +953,8 @@
     const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
       bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID,
       "token-picker": "com.custom.screenchat.tokenPicker" };
+    const APP_VERSION = "0.12.6";
+    const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
     const GAME_BAR_HEIGHT = 48;
     const GAMES = {
@@ -1043,9 +1046,12 @@
       } else if (mode === "mobile-invites") {
         if (!mobile) initMobileInviteWindow();
       } else if (mode === "bestiary") {
+        const instance = urlParams.get("instance");
+        const id = instance ? BESTIARY_WINDOW_PREFIX + instance : PANEL_IDS.bestiary;
         initBestiaryWindow(OBR, urlParams, {
-          mobile, id: PANEL_IDS.bestiary,
-          bindDrag: (header, draft, onError) => initPanelDrag("bestiary", header, draft, onError)
+          mobile, id,
+          bindDrag: (header, draft, onError) => initPanelDrag("bestiary", header,
+            () => ({ ...draft(), ...(instance ? { instance } : {}) }), onError, id)
         });
       } else if (mode === "chess") {
         initChessWindow(OBR, urlParams, bindFloatingPanel).catch(console.error);
@@ -1282,7 +1288,7 @@
 
     function panelWindowOptions(mode, width, height, left, top, draft = {}, id = PANEL_IDS[mode]) {
       const url = new URL(window.location.href);
-      url.search = new URLSearchParams({ mode, left, top, ...draft });
+      url.search = new URLSearchParams({ mode, left, top, ...draft, v: APP_VERSION });
       return {
         id,
         url: url.href,
@@ -1304,9 +1310,11 @@
       const width = Math.min(mode === "bestiary" ? 520 : 360, Math.max(1, viewportWidth - 32));
       const preferredHeight = { settings: 380, bestiary: 560 }[mode] ?? 260;
       const height = Math.min(preferredHeight, Math.max(1, viewportHeight - 32));
+      const instance = mode === "bestiary" && draft.creature ? crypto.randomUUID() : null;
       await OBR.popover.open(panelWindowOptions(
         mode, width, height, (viewportWidth - width) / 2, (viewportHeight - height) / 2,
-        mode === "bestiary" ? { ...draft, expandedHeight: height } : draft
+        mode === "bestiary" ? { ...draft, expandedHeight: height, ...(instance ? { instance } : {}) } : draft,
+        instance ? BESTIARY_WINDOW_PREFIX + instance : PANEL_IDS[mode]
       ));
     }
 
@@ -1468,6 +1476,12 @@
         gamePage.search = "?mode=game";
         const valid = [next, previous].every((options) => {
           if (panelMode) return options?.id === id && options.url?.startsWith(panelPage.href + "&");
+          if (typeof id === "string" && id.startsWith(BESTIARY_WINDOW_PREFIX)) {
+            const bestiaryPage = new URL(window.location.href);
+            bestiaryPage.search = "?mode=bestiary";
+            return options?.id === id && options.url?.startsWith(bestiaryPage.href + "&") &&
+              new URL(options.url).searchParams.get("instance") === id.slice(BESTIARY_WINDOW_PREFIX.length);
+          }
           if (typeof id === "string" && id.startsWith("com.custom.screenchat.chess.")) {
             const chessPage = new URL(window.location.href);
             chessPage.search = "?mode=chess";

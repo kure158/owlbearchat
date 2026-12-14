@@ -275,7 +275,13 @@ export function initBestiary(OBR, openWindow) {
     library.replaceChildren();
     for (const creature of saved) {
       const item = document.createElement("li");
-      button(item, creature.name + (creature.source ? ` · ${creature.source}` : ""), () => open({ creature: creature.id }));
+      const entry = button(item, creature.name + (creature.source ? ` · ${creature.source}` : ""), () => open({ creature: creature.id }));
+      if (creature.customized && creature.hash) {
+        const badge = document.createElement("span");
+        badge.className = "creature-custom";
+        badge.textContent = " custom";
+        entry.append(badge);
+      }
       const description = `Smazat: ${creature.name}`;
       const remove = button(item, "", () => {
         try {
@@ -679,7 +685,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
       const stats = Object.fromEntries(scores.map(([key, input]) => [key, input.value ? input.valueAsNumber : undefined]));
       const actions = sections.map(({ title, entries }) => ({
         title, entries: entries.map(({ name, body }) => ({
-          label: name.value.trim(), lines: body.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+          label: name.value.trim() || undefined, lines: body.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
         })).filter(({ label, lines }) => label || lines.length)
       })).filter(({ entries }) => entries.length);
       if (newAction.value.trim() || newDescription.value.trim()) {
@@ -729,6 +735,10 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
       const library = readLibrary(key);
       const index = library.findIndex(({ id }) => id === updated.id);
       if (index < 0) throw new Error("Příšera už v bestiáři není.");
+      if (JSON.stringify(library[index]) !== JSON.stringify(edited)) {
+        throw new Error("Příšera byla změněna v jiném okně. Otevři úpravy znovu.");
+      }
+      if (updated.hash && JSON.stringify(updated) !== JSON.stringify(edited)) updated.customized = true;
       library[index] = updated;
       localStorage.setItem(key, JSON.stringify(library));
       closeEditor();
@@ -755,6 +765,16 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
     const saved = readLibrary(key).find(({ id }) => id === savedId);
     if (saved) render(saved);
     else report("Tato příšera v místním bestiáři chybí.");
+    window.addEventListener("storage", (event) => {
+      if ((event.key !== key && event.key !== null) || edited) return;
+      const next = readLibrary(key).find(({ id }) => id === savedId);
+      if (next) render(next);
+      else {
+        card.hidden = true;
+        edit.hidden = true;
+        report("Tato příšera v místním bestiáři chybí.");
+      }
+    });
     return;
   }
   report("Hledám v bestiáři 5etools…");
