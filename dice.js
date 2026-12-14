@@ -116,7 +116,7 @@ function addButton(parent, text, run, title = text) {
   return button;
 }
 
-export function initDice(OBR, publishDiceRoll) {
+export function initDice(OBR) {
   const get = (id) => document.getElementById(id);
   const status = get("dice-status");
   const say = (text) => { status.textContent = text; };
@@ -190,12 +190,11 @@ export function initDice(OBR, publishDiceRoll) {
       const tasks = [
         (async () => {
           const sender = await OBR.player.getName();
-          if (!initiative) return publishDiceRoll(sender, rows[0]);
           const event = {
             id: crypto.randomUUID(), sentAt: Date.now(),
             sender, senderId: OBR.player.id, initiative, totals: rows.map(({ total }) => total)
           };
-          await OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "REMOTE" });
+          await OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "ALL" });
         })()
       ];
       if (initiative && isGM) {
