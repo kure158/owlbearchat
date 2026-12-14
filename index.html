@@ -114,7 +114,11 @@
     .creature-abilities { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 5px; }
     #bestiary-library { list-style: none; padding: 0; }
     #bestiary-library li + li { margin-top: 5px; }
-    #bestiary-library button { width: 100%; text-align: left; }
+    #bestiary-library li { display: flex; gap: 5px; }
+    #bestiary-library li > :first-child { flex: 1; text-align: left; }
+    #creature-edit-form fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 0; min-width: 0; }
+    #creature-edit-form textarea { resize: vertical; height: auto; max-height: none; }
+    #creature-edit-form[hidden] { display: none; }
     html.bestiary-window, html.bestiary-window body { background: transparent; color-scheme: only light; }
     #bestiary-window:not([hidden]) { display: flex; flex-direction: column; height: 100%; }
     #bestiary-window header {
@@ -750,6 +754,7 @@
       <div class="creature-heading"><h1 id="creature-title">Bestiář</h1><p id="creature-subtitle"></p></div>
       <span id="creature-vitals"></span>
       <button type="button" id="creature-add" aria-label="Přidat do bestiáře" title="Přidat do bestiáře" disabled>+</button>
+      <button type="button" id="creature-edit" hidden>Upravit</button>
       <button type="button" id="creature-toggle" aria-label="Sbalit kartu" aria-controls="bestiary-content" aria-expanded="true">_</button>
       <button type="button" id="creature-close" aria-label="Zavřít kartu">×</button>
     </header>
@@ -775,6 +780,10 @@
         <section id="creature-page-special" hidden><div id="creature-special"></div></section>
         <p><a id="creature-source" target="_blank" rel="noopener noreferrer" hidden>Otevřít na 5etools</a></p>
       </article>
+      <form class="bestiary-form" id="creature-edit-form" hidden>
+        <div id="creature-edit-fields" class="bestiary-form"></div>
+        <div class="row"><button type="submit">Uložit</button><button type="button" id="creature-edit-cancel">Zrušit</button></div>
+      </form>
     </div>
   </section>
 
@@ -854,7 +863,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.4</p>
+      <p class="app-version">Verze 0.12.5</p>
       </div>
     </div>
   </section>
@@ -1439,9 +1448,9 @@
     }
 
     async function initBackground() {
-      initTokenMenus(OBR, (token) => openPanel("token-picker", { token })).catch(console.error);
       listenForDiceRolls(OBR);
       listenForChess(OBR).catch(console.error);
+      initTokenMenus(OBR, (token) => openPanel("token-picker", { token })).catch(console.error);
       const clearMessages = (isConnected) => updateRoomMessages(async () => {
         if (!isConnected()) throw new Error("Chat connection closed");
         await OBR.room.setMetadata({ [META_KEY]: [] });
