@@ -146,6 +146,10 @@ function storedList(key) {
   }
 }
 
+export function dicePresetKey(playerId) {
+  return `com.custom.screenchat.dicePresets.${playerId}`;
+}
+
 function addButton(parent, text, run, title = text) {
   const button = document.createElement("button");
   button.type = "button";
@@ -160,7 +164,7 @@ export function initDice(OBR) {
   const get = (id) => document.getElementById(id);
   const status = get("dice-status");
   const say = (text) => { status.textContent = text; };
-  const presetKey = `com.custom.screenchat.dicePresets.${OBR.player.id}`;
+  const presetKey = dicePresetKey(OBR.player.id);
   const historyKey = `com.custom.screenchat.diceHistory.${OBR.player.id}`;
   let presets = storedList(presetKey);
   let history = storedList(historyKey);
@@ -400,6 +404,11 @@ export function initDice(OBR) {
   renderSelection();
   renderHistory();
   renderPresets();
+  window.addEventListener("storage", (event) => {
+    if (event.key !== presetKey && event.key !== null) return;
+    presets = storedList(presetKey);
+    renderPresets();
+  });
   resizeDicePanel(OBR);
 }
 

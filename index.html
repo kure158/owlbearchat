@@ -59,7 +59,7 @@
       gap: 8px;
     }
 
-    [role="tabpanel"][hidden], #clear-history-btn[hidden] { display: none !important; }
+    [role="tabpanel"][hidden], .icon-button[hidden] { display: none !important; }
 
     #chat-tab-panel > :not(#chat-history),
     .panel-header {
@@ -550,6 +550,7 @@
       </label>
       <button type="button" class="icon-button" id="question-btn" aria-pressed="false" title="Označit příští zprávu jako otázku" aria-label="Označit příští zprávu jako otázku"><img src="icons/circle-question-mark.svg" alt="" /></button>
       <button type="button" class="icon-button" id="settings-btn" title="Okno příchozích zpráv" aria-label="Okno příchozích zpráv"><img src="icons/settings.svg" alt="" /></button>
+      <button type="button" class="icon-button danger-btn" id="hide-all-btn" title="Skrýt všechny zprávy z mapy" aria-label="Skrýt všechny zprávy z mapy" hidden><span class="trash-icon" aria-hidden="true"></span></button>
     </div>
 
     <p id="status" role="status" hidden></p>
@@ -625,15 +626,15 @@
           <input type="range" id="width-range" min="120" max="600" step="1" value="440" />
         </div>
         <div class="field">
-          <label for="height-range">Výška okna · <output for="height-range" id="height-value">260 px</output></label>
-          <input type="range" id="height-range" min="180" max="380" step="1" value="260" />
-        </div>
-        <div class="field">
           <label for="align-select">Zarovnání zpráv</label>
           <select id="align-select">
             <option value="flex-end" selected>Odspodu</option>
             <option value="flex-start">Shora</option>
           </select>
+        </div>
+        <div class="field">
+          <label for="height-range">Výška okna · <output for="height-range" id="height-value">260 px</output></label>
+          <input type="range" id="height-range" min="180" max="380" step="1" value="260" />
         </div>
         <div class="field">
           <label for="position-select">Umístění okna</label>
@@ -645,13 +646,17 @@
             <option value="bottom-right">Vpravo dole</option>
           </select>
         </div>
+        <div class="row">
+          <button type="button" class="icon-button" id="export-settings-btn" title="Stáhnout zálohu JSON" aria-label="Stáhnout zálohu JSON"><img src="icons/download.svg" alt="" /></button>
+          <button type="button" class="icon-button" id="import-settings-btn" title="Nahrát zálohu JSON" aria-label="Nahrát zálohu JSON"><img src="icons/upload.svg" alt="" /></button>
+          <input type="file" id="import-settings-file" accept=".json,application/json" hidden />
+        </div>
       </div>
       <div class="row" style="margin-top: 8px;">
-        <button class="small-btn" style="flex: 1;" id="apply-layout-btn">Uložit vzhled</button>
-        <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
+        <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><img src="icons/save.svg" alt="" /></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.11.6</p>
+      <p class="app-version">Verze 0.11.7</p>
     </div>
   </section>
 
@@ -685,7 +690,7 @@
 
   <script type="module">
     import OBR from "https://esm.sh/@owlbear-rodeo/sdk";
-    import { initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
+    import { dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
 
     const META_KEY = "com.custom.screenchat.activeMessages";
     const LAYOUT_CHANNEL = "com.custom.screenchat.layoutChanged";
@@ -694,6 +699,9 @@
     const OVERLAY_ID = "com.custom.screenchat.feed";
     const SETTINGS_ID = "com.custom.screenchat.settings";
     const LAYOUT_KEY = "obr_screenchat_layout_v3";
+    const BACKUP_FORMAT = "owlbear-screen-chat";
+    const BACKUP_VERSION = 1;
+    const MESSAGE_DURATIONS = [0, 5000, 10000, 20000, 60000];
     const SEND_WINDOW_MS = 10000;
     const MAX_SENDS = 4;
     const MAX_HISTORY_SENDS = 3;
@@ -1161,7 +1169,6 @@
       document.getElementById("close-settings-btn").addEventListener("click", () => {
         OBR.popover.close(SETTINGS_ID).catch(console.error);
       });
-      const hideAllButton = document.getElementById("hide-all-btn");
       const settings = Object.fromEntries(Object.keys(DEFAULT_LAYOUT)
         .map((key) => [key, document.getElementById(
           `${key}-${Object.hasOwn(DIMENSION_LIMITS, key) ? "range" : "select"}`
@@ -1216,19 +1223,6 @@
           showStatus("Nastavení se nepodařilo přesunout.");
         }
       });
-      let role;
-      const refreshModeration = watchTemporaryModeration(() => {
-        hideAllButton.hidden = !canModerate(role);
-      });
-      OBR.player.getRole().then((currentRole) => {
-        role = currentRole;
-        refreshModeration();
-      }).catch(console.error);
-      OBR.player.onChange((player) => {
-        role = player.role;
-        refreshModeration();
-      });
-
       document.getElementById("apply-layout-btn").addEventListener("click", async () => {
         const layout = normalizeLayout(readSettings());
         try {
@@ -1241,17 +1235,85 @@
         }
       });
 
-      hideAllButton.addEventListener("click", async () => {
+      const presetKey = dicePresetKey(OBR.player.id);
+      const composerKey = composerSettingsKey();
+      const fileInput = document.getElementById("import-settings-file");
+      document.getElementById("export-settings-btn").addEventListener("click", () => {
+        const backup = {
+          format: BACKUP_FORMAT,
+          version: BACKUP_VERSION,
+          layout: normalizeLayout(readSettings()),
+          composer: normalizeComposer(readStorage(composerKey, {})),
+          presets: readStorage(presetKey, [])
+        };
+        const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "owlbear-chat-nastaveni.json";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+      document.getElementById("import-settings-btn").addEventListener("click", () => fileInput.click());
+      fileInput.addEventListener("change", async () => {
+        const file = fileInput.files[0];
+        fileInput.value = "";
+        if (!file) return;
         try {
-          if (!canModerate(await OBR.player.getRole())) return;
-          await OBR.room.setMetadata({ [META_KEY]: [] });
-          showStatus("");
+          const backup = JSON.parse(await file.text());
+          if (backup?.format !== BACKUP_FORMAT || backup.version !== BACKUP_VERSION ||
+            !backup.layout || !backup.composer || !Array.isArray(backup.presets) ||
+            !backup.presets.every((preset) => typeof preset?.id === "string" &&
+              typeof preset.name === "string" && typeof preset.formula === "string" &&
+              (preset.type === "roll" || preset.type === "attack"))) {
+            throw new Error("Neplatný formát zálohy.");
+          }
+          const layout = normalizeLayout(backup.layout);
+          const entries = [
+            [LAYOUT_KEY, layout],
+            [composerKey, normalizeComposer(backup.composer)],
+            [presetKey, backup.presets]
+          ];
+          const previous = entries.map(([key]) => [key, localStorage.getItem(key)]);
+          try {
+            for (const [key, value] of entries) localStorage.setItem(key, JSON.stringify(value));
+          } catch (error) {
+            for (const [key, value] of previous) {
+              if (value === null) localStorage.removeItem(key);
+              else localStorage.setItem(key, value);
+            }
+            throw error;
+          }
+          for (const [key, control] of Object.entries(settings)) {
+            control.value = String(layout[key]);
+            control.dispatchEvent(new Event("input"));
+          }
+          showStatus("Nastavení a presety obnoveny.");
+          try {
+            await OBR.broadcast.sendMessage(LAYOUT_CHANNEL, layout, { destination: "LOCAL" });
+          } catch (error) {
+            console.error(error);
+            showStatus("Záloha je uložená. Vzhled se použije po znovunačtení místnosti.");
+          }
         } catch (error) {
           console.error(error);
-          showStatus("Zprávy se nepodařilo skrýt.");
+          showStatus("Zálohu se nepodařilo načíst. Vyber soubor JSON exportovaný z chatu.");
         }
       });
+    }
 
+    function composerSettingsKey() {
+      return `com.custom.screenchat.composerSettings.${OBR.player.id}`;
+    }
+
+    function normalizeComposer(value) {
+      const duration = Number(value?.duration ?? 10000);
+      return {
+        duration: MESSAGE_DURATIONS.includes(duration) ? duration : 10000,
+        color: /^#[0-9a-f]{6}$/i.test(value?.color) ? value.color : null
+      };
     }
 
     function initPopoverController() {
@@ -1263,13 +1325,13 @@
       const status = document.getElementById("status");
       const playerId = OBR.player.id;
       const sendLimitKey = `com.custom.screenchat.sendLimits.${playerId}`;
-      let customColor = false;
+      const composerKey = composerSettingsKey();
+      let composerSettings = normalizeComposer(readStorage(composerKey, {}));
       const updatePlayerColor = (playerColor) => {
-        if (customColor || !/^#[0-9a-f]{6}$/i.test(playerColor)) return;
-        color.value = playerColor;
+        if (/^#[0-9a-f]{6}$/i.test(playerColor)) {
+          color.value = composerSettings.color ?? playerColor;
+        }
       };
-      color.addEventListener("input", () => { customColor = true; });
-      OBR.player.getColor().then(updatePlayerColor).catch(console.error);
       OBR.player.onChange((player) => updatePlayerColor(player.color));
 
       const history = [];
@@ -1329,15 +1391,64 @@
       questionButton.addEventListener("click", () => {
         questionButton.setAttribute("aria-pressed", String(questionButton.getAttribute("aria-pressed") !== "true"));
       });
-      duration.addEventListener("change", () => {
+      const renderDuration = () => {
         document.getElementById("duration-value").textContent = Number(duration.value) === 0
           ? "Trvale" : `${Number(duration.value) / 1000} s`;
+      };
+      const saveComposer = () => {
+        try {
+          localStorage.setItem(composerKey, JSON.stringify(composerSettings));
+        } catch (error) {
+          console.error(error);
+        }
+      };
+      const applyComposer = () => {
+        duration.value = String(composerSettings.duration);
+        renderDuration();
+        if (composerSettings.color) color.value = composerSettings.color;
+        else OBR.player.getColor().then(updatePlayerColor).catch(console.error);
+      };
+      applyComposer();
+      duration.addEventListener("change", () => {
+        composerSettings.duration = Number(duration.value);
+        renderDuration();
+        saveComposer();
+      });
+      color.addEventListener("input", () => {
+        composerSettings.color = color.value;
+        saveComposer();
+      });
+      window.addEventListener("storage", (event) => {
+        if (event.key !== composerKey && event.key !== null) return;
+        composerSettings = normalizeComposer(readStorage(composerKey, {}));
+        applyComposer();
       });
 
       const showStatus = (message) => {
         status.textContent = message;
         status.hidden = !message;
       };
+      const hideAllButton = document.getElementById("hide-all-btn");
+      let role;
+      const refreshModeration = watchTemporaryModeration(() => {
+        hideAllButton.hidden = !canModerate(role);
+      });
+      const setRole = (currentRole) => {
+        role = currentRole;
+        refreshModeration();
+      };
+      OBR.player.getRole().then(setRole).catch(console.error);
+      OBR.player.onChange((player) => setRole(player.role));
+      hideAllButton.addEventListener("click", async () => {
+        try {
+          if (!canModerate(await OBR.player.getRole())) return;
+          await OBR.room.setMetadata({ [META_KEY]: [] });
+          showStatus("");
+        } catch (error) {
+          console.error(error);
+          showStatus("Zprávy se nepodařilo skrýt.");
+        }
+      });
       document.getElementById("settings-btn").addEventListener("click", () => {
         openSettings().catch((error) => {
           console.error(error);
