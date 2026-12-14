@@ -22,7 +22,10 @@ async function openChess(OBR, id, peer, name, invite) {
   const width = Math.min(430, Math.max(1, viewWidth - 32));
   const height = Math.min(invite ? 150 : 550, Math.max(1, viewHeight - 32));
   const url = new URL(location.href);
-  url.search = new URLSearchParams({ mode: "chess", id, peer, name, invite: Number(invite), expandedHeight: Math.min(550, Math.max(1, viewHeight - 32)) });
+  const left = (viewWidth - width) / 2;
+  const top = (viewHeight - height) / 2;
+  url.search = new URLSearchParams({ mode: "chess", id, peer, name, invite: Number(invite),
+    expandedHeight: Math.min(550, Math.max(1, viewHeight - 32)), left, top });
   await OBR.popover.open({
     id: `com.custom.screenchat.chess.${id}`, url: url.href, width, height,
     anchorReference: "POSITION", anchorPosition: { left: (viewWidth - width) / 2, top: (viewHeight - height) / 2 },
@@ -58,7 +61,7 @@ export async function listenForChess(OBR) {
   });
 }
 
-export async function initChessWindow(OBR, params) {
+export async function initChessWindow(OBR, params, bindFloating) {
   const id = params.get("id");
   const peer = params.get("peer");
   if (!UUID.test(id ?? "") || !peer) return;
@@ -72,13 +75,19 @@ export async function initChessWindow(OBR, params) {
   const controls = get("chess-invitation");
   const close = () => OBR.popover.close(`com.custom.screenchat.chess.${id}`);
   const transmit = (type, extra = {}) => send(OBR, { id, to: peer, type, ...extra });
-  let started = !invite;
-  let ready = false;
+  let started = !invite || params.get("started") === "1";
+  let ready = params.get("ready") === "1";
   let busy = false;
   let selected;
-  let ended = false;
+  let ended = params.get("ended") === "1";
   let opponentReady = false;
   get("chess-title").textContent = `Šachy · ${params.get("name") ?? "soupeř"}`;
+  if (params.get("pgn")) game.loadPgn(params.get("pgn"));
+  bindFloating?.("chess", document.querySelector("#chess-ui header"), get("chess-content"), () => ({
+    id, peer, name: params.get("name"), invite: Number(invite),
+    expandedHeight: params.get("expandedHeight"), started: Number(started), ready: Number(ready),
+    ended: Number(ended), pgn: game.pgn()
+  }), `com.custom.screenchat.chess.${id}`);
   get("chess-close").addEventListener("click", async () => {
     if (busy) return;
     try { await transmit(started ? "leave" : "decline"); } catch (error) { console.error(error); }
@@ -107,13 +116,28 @@ export async function initChessWindow(OBR, params) {
     if (!data || connectionId !== peer || data.id !== id || data.to !== self) return;
     if (data.type === "ready") {
       opponentReady = true;
-      if (!started || ready) return;
+      if (!started) return;
+      if (ready) {
+        await transmit("sync", { pgn: game.pgn() }).catch(console.error);
+        return;
+      }
       ready = true;
       if (color === "b") await transmit("ready").catch(console.error);
       render();
     } else if (data.type === "leave") {
       ended = true;
       render();
+    } else if (data.type === "sync" && ready && !ended && game.turn() !== color && typeof data.pgn === "string") {
+      try {
+        const remote = new Chess();
+        remote.loadPgn(data.pgn);
+        const local = game.history();
+        const moves = remote.history();
+        if (moves.length === local.length + 1 && local.every((move, index) => move === moves[index])) {
+          game.move(moves.at(-1));
+          render();
+        }
+      } catch (error) { console.error(error); }
     } else if (data.type === "move" && ready && !ended && game.turn() !== color && data.ply === game.history().length) {
       try {
         const { from, to, promotion } = data.move;

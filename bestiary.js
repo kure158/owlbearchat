@@ -13,6 +13,7 @@ const get = (id) => document.getElementById(id);
 const normalize = (text) => text.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
 const signed = (number) => number < 0 ? String(number) : `+${number}`;
 const libraryKey = (playerId) => `com.custom.screenchat.bestiary.${playerId}`;
+const TOKEN_STATBLOCK = "com.custom.screenchat.bestiary.statblock";
 const fileCache = new Map();
 
 function showStatus(node, text) {
@@ -135,6 +136,31 @@ function names(value) {
     return Object.values(value).filter((part) => typeof part !== "boolean").map(names).filter(Boolean).join(" ");
   }
   return value == null ? "" : plain(value);
+}
+
+function creatureSubtitle(values) {
+  const sizes = { T: "Tiny", S: "Small", M: "Medium", L: "Large", H: "Huge", G: "Gargantuan" };
+  const alignment = {
+    LG: "Lawful Good", NG: "Neutral Good", CG: "Chaotic Good", LN: "Lawful Neutral",
+    N: "Neutral", CN: "Chaotic Neutral", LE: "Lawful Evil", NE: "Neutral Evil",
+    CE: "Chaotic Evil", U: "Unaligned", A: "Any Alignment"
+  };
+  const capitalize = (text) => text.replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+  const size = values.Velikost?.split(/,\s*/).map((part) => sizes[part] ?? part).join(" / ");
+  const [type, tags] = (values.Typ ?? "").split(/\s+/, 2);
+  const rest = tags ? values.Typ.slice(type.length).trim() : "";
+  const identity = [size, type && capitalize(type) + (rest ? ` (${capitalize(rest)})` : "")].filter(Boolean).join(" ");
+  const moral = values.Přesvědčení;
+  return [identity, alignment[moral?.replace(/[,\s]/g, "")] ?? moral].filter(Boolean).join(", ");
+}
+
+function statIcon(label) {
+  const image = document.createElement("img");
+  image.className = "stat-icon";
+  image.src = label === "HP" ? "icons/heart.svg" : "icons/shield.svg";
+  image.alt = label;
+  image.title = label;
+  return image;
 }
 
 export function normalizeStatblock(raw, hash) {
@@ -284,6 +310,81 @@ export function initBestiary(OBR, openWindow) {
   refresh();
 }
 
+export async function initTokenMenus(OBR, openPicker) {
+  const key = libraryKey(OBR.player.id);
+  const register = (id, label, icon, action) => OBR.contextMenu.create({
+    id: `com.custom.screenchat.bestiary.${id}`,
+    icons: [{
+      label, icon: new URL(`icons/${icon}.svg`, location.href).href,
+      filter: { every: [{ key: "layer", value: "CHARACTER" }] }
+    }],
+    async onClick({ items }) {
+      try {
+        await action(items);
+      } catch (error) {
+        console.error(error);
+        await OBR.notification.show("Přenos údajů tokenu se nepodařil.", "ERROR");
+      }
+    }
+  });
+  await Promise.all([
+    register("readToken", "Načíst token", "download", async (items) => {
+      const library = readLibrary(key);
+      for (const token of items) {
+        const linked = token.metadata?.[TOKEN_STATBLOCK];
+        const name = token.name?.trim() || "Token";
+        const tokenId = `token:${OBR.room.id}:${token.id}`;
+        const index = library.findIndex((entry) => entry.id === linked?.id || entry.id === tokenId ||
+          normalize(entry.name) === normalize(linked?.name ?? name));
+        if (linked?.name && Array.isArray(linked.facts) && Array.isArray(linked.rolls)) {
+          if (index >= 0) library[index] = { ...linked, id: library[index].id };
+          else library.push(linked);
+        } else if (index < 0) {
+          library.push({ ...normalizeStatblock({ name }), id: tokenId, source: "Token" });
+        }
+      }
+      localStorage.setItem(key, JSON.stringify(library));
+      await OBR.notification.show("Vybrané tokeny jsou v bestiáři.", "SUCCESS");
+    }),
+    register("assignCreature", "Načíst příšeru", "book", async (items) => {
+      if (items.length !== 1) {
+        await OBR.notification.show("Vyber jeden token.");
+        return;
+      }
+      await openPicker(items[0].id);
+    })
+  ]);
+}
+
+export function initTokenPicker(OBR, tokenId, panelId) {
+  const status = get("token-picker-status");
+  const list = get("token-picker-list");
+  const library = readLibrary(libraryKey(OBR.player.id));
+  status.textContent = library.length ? "Vyber příšeru z bestiáře." : "V bestiáři zatím nejsou žádné příšery.";
+  get("token-picker-close").addEventListener("click", () => OBR.popover.close(panelId).catch(console.error));
+  for (const creature of library) {
+    const item = document.createElement("li");
+    const select = button(item, creature.name, async () => {
+      select.disabled = true;
+      try {
+        const tokens = await OBR.scene.items.getItems([tokenId]);
+        const token = tokens.find(({ layer }) => layer === "CHARACTER");
+        if (!token) throw new Error("Token v aktuální scéně chybí.");
+        await OBR.scene.items.updateItems([token], ([item]) => {
+          item.metadata[TOKEN_STATBLOCK] = creature;
+        });
+        await OBR.notification.show(`Přiřazeno: ${creature.name}`, "SUCCESS");
+        await OBR.popover.close(panelId);
+      } catch (error) {
+        console.error(error);
+        status.textContent = "Příšeru se nepodařilo přiřadit k tokenu.";
+        select.disabled = false;
+      }
+    });
+    list.append(item);
+  }
+}
+
 export function creatureRoll(formula, extraBonus, mode, random = crypto) {
   const parsed = parseDiceFormula(formula);
   if (!Number.isSafeInteger(extraBonus) || Math.abs(extraBonus) > 999999) {
@@ -334,7 +435,15 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
   markMode(mark);
   if (params.has("bonus")) bonusInput.value = params.get("bonus");
   for (const mode of ["ADV", "DIS"]) {
-    get(`creature-${mode.toLowerCase()}`).addEventListener("click", () => markMode(mark === mode ? "" : mode));
+    const control = get(`creature-${mode.toLowerCase()}`);
+    control.addEventListener("click", () => {
+      markMode(mode);
+      performRoll("2d20", mode, mode);
+    });
+    control.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      if (mark === mode) markMode("");
+    });
   }
   const setCollapsed = (collapsed) => {
     content.hidden = collapsed;
@@ -368,19 +477,49 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
     rollMode: mark, scroll: content.hidden ? scroll : content.scrollTop
   }), () => report("Okno se nepodařilo přesunout."));
 
+  const performRoll = async (formula, label, mode) => {
+    if (!creature) return;
+    const extra = bonusInput.value === "" && !bonusInput.validity.badInput ? 0 : bonusInput.valueAsNumber;
+    try {
+      const result = creatureRoll(formula, extra, mode);
+      const name = `${creature.name} · ${label}`;
+      const total = document.createElement("strong");
+      total.className = "dice-total";
+      total.textContent = result.total;
+      resultOutput.replaceChildren(`${name} = ${result.detail} = `, total);
+      report("");
+      try {
+        recordDiceHistory(OBR.player.id, [{ label: name, detail: result.detail, total: result.total }]);
+      } catch (error) {
+        console.error(error);
+        report("Hod proběhl, ale historii se nepodařilo uložit.");
+      }
+      await announce([result]);
+    } catch (error) {
+      report(error.message || "Hod se nepodařilo provést.");
+    }
+  };
+
   const render = (next) => {
     creature = next;
     title.textContent = next.name;
     const values = Object.fromEntries(next.facts);
-    get("creature-subtitle").textContent = [values.Velikost, values.Typ, values.Přesvědčení].filter(Boolean).join(" · ");
-    get("creature-vitals").textContent = [values.AC && `AC ${values.AC.match(/^\d+/)?.[0] ?? values.AC}`,
-      values.HP && `HP ${values.HP.match(/^\d+/)?.[0] ?? values.HP}`].filter(Boolean).join(" · ");
+    get("creature-subtitle").textContent = creatureSubtitle(values);
+    const vitals = get("creature-vitals");
+    vitals.replaceChildren();
+    for (const label of ["AC", "HP"]) {
+      if (!values[label]) continue;
+      if (vitals.childNodes.length) vitals.append(" · ");
+      vitals.append(statIcon(label), " " + (values[label].match(/^\d+/)?.[0] ?? values[label]));
+    }
     const facts = get("creature-facts");
     facts.replaceChildren();
     for (const [label, value] of next.facts) {
+      if (["Typ", "Velikost", "Přesvědčení"].includes(label)) continue;
       const term = document.createElement("dt");
       const detail = document.createElement("dd");
-      term.textContent = label;
+      if (label === "AC" || label === "HP") term.append(statIcon(label));
+      else term.textContent = label;
       detail.textContent = value;
       facts.append(term, detail);
     }
@@ -395,27 +534,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
 
     const addRoll = (parent, roll, caption = roll.label) => {
       used.add(roll);
-      const control = button(parent, `${caption} ${roll.formula}`, async () => {
-        const extra = bonusInput.value === "" && !bonusInput.validity.badInput ? 0 : bonusInput.valueAsNumber;
-        try {
-          const result = creatureRoll(roll.formula, extra, mark);
-          const name = `${next.name} · ${roll.label}`;
-          const total = document.createElement("strong");
-          total.className = "dice-total";
-          total.textContent = result.total;
-          resultOutput.replaceChildren(`${name} = ${result.detail} = `, total);
-          report("");
-          try {
-            recordDiceHistory(OBR.player.id, [{ label: name, detail: result.detail, total: result.total }]);
-          } catch (error) {
-            console.error(error);
-            report("Hod proběhl, ale historii se nepodařilo uložit.");
-          }
-          await announce([result]);
-        } catch (error) {
-          report(error.message || "Hod se nepodařilo provést.");
-        }
-      });
+      const control = button(parent, `${caption} ${roll.formula}`, () => performRoll(roll.formula, roll.label, mark));
       return control;
     };
 

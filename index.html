@@ -153,7 +153,8 @@
     #chess-board button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #388257; }
     .dice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
     .dice-controls button[aria-pressed="true"] { border-color: var(--accent); background: #352c46; color: #dec9f6; }
-    .dice-bonus-row { margin-bottom: 5px; }
+    .dice-bonus-row { margin-block: 5px; }
+    .stat-icon { width: 14px; height: 14px; vertical-align: text-bottom; filter: invert(1); }
     .dice-controls input[type="number"] { width: 65px; flex: none; }
     #dice-tab-panel fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; padding: 6px; }
     #dice-tab-panel label { display: inline-flex; gap: 4px; align-items: center; }
@@ -452,13 +453,19 @@
 
     .chat-box-anchor {
       width: 100%;
-      height: 100%;
+      flex: 1;
+      min-height: 0;
       background: transparent !important;
       display: flex;
       flex-direction: column;
       gap: 6px;
       overflow-y: auto;
       padding: 4px;
+    }
+    .chat-box-anchor[hidden] { display: none; }
+    #overlay-heading {
+      flex: 0 0 24px; padding: 0 5px; background: var(--surface);
+      border-radius: 6px; font-size: 0.7rem;
     }
 
     .chat-box-anchor.align-bottom > .pinned-section.has-items,
@@ -776,11 +783,18 @@
   </section>
 
   <section id="chess-ui" hidden>
-    <header><strong id="chess-title">Šachy</strong><button type="button" id="chess-close" aria-label="Zavřít šachy">×</button></header>
+    <header class="settings-heading"><strong id="chess-title">Šachy</strong><button type="button" id="chess-close" aria-label="Zavřít šachy">×</button></header>
+    <div id="chess-content">
     <p id="chess-status" role="status"></p>
     <div id="chess-invitation" class="dice-controls" hidden><button type="button" id="chess-accept">Přijmout</button><button type="button" id="chess-decline">Odmítnout</button></div>
     <div id="chess-board" aria-label="Šachovnice" hidden></div>
     <div id="chess-options" hidden><label>Proměna pěšce <select id="chess-promotion"><option value="q">Dáma</option><option value="r">Věž</option><option value="b">Střelec</option><option value="n">Jezdec</option></select></label></div>
+    </div>
+  </section>
+
+  <section id="token-picker" class="display-settings" hidden>
+    <header class="row settings-heading"><h1>Načíst příšeru do tokenu</h1><button id="token-picker-close" type="button" aria-label="Zavřít výběr">×</button></header>
+    <div id="token-picker-content"><p id="token-picker-status" role="status"></p><ul id="token-picker-list"></ul></div>
   </section>
 
   <section id="settings-ui" hidden>
@@ -789,6 +803,7 @@
         <h1>Okno příchozích zpráv</h1>
         <button type="button" id="close-settings-btn" aria-label="Zavřít nastavení">×</button>
       </div>
+      <div id="settings-content">
       <div class="settings-grid">
         <div class="field">
           <label for="size-select">Velikost písma</label>
@@ -843,7 +858,8 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.2</p>
+      <p class="app-version">Verze 0.12.3</p>
+      </div>
     </div>
   </section>
 
@@ -853,6 +869,7 @@
         <h1 id="mobile-heading">Mobilní chat</h1>
         <button type="button" id="close-mobile-invites" aria-label="Zavřít mobilní chat">×</button>
       </div>
+      <div id="mobile-host-content">
       <form id="mobile-host-form">
         <label for="mobile-address">Adresa serveru</label>
         <input id="mobile-address" type="url" value="https://owlbear-chat-relay.onrender.com/" required />
@@ -872,6 +889,7 @@
         <button id="mobile-gm-copy" class="icon-button" type="button" title="Zkopírovat soukromý odkaz pro GM" aria-label="Zkopírovat soukromý odkaz pro GM"><img src="icons/copy.svg" alt="" /></button>
       </div>
       <p id="mobile-status" role="status"></p>
+      </div>
     </div>
   </section>
 
@@ -889,6 +907,7 @@
        OKNO PŘÍCHOZÍCH ZPRÁV
        ========================================= -->
   <div id="overlay-ui">
+    <header id="overlay-heading" class="row settings-heading"><span>Příchozí zprávy</span><span hidden></span></header>
     <div class="chat-box-anchor size-medium" id="chat-anchor">
       <div class="pinned-section" id="pinned-section">
         <div class="pinned-label">Trvale zobrazené</div>
@@ -915,7 +934,7 @@
 
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
-    import { initBestiary, initBestiaryWindow } from "./bestiary.js";
+    import { initBestiary, initBestiaryWindow, initTokenMenus, initTokenPicker } from "./bestiary.js";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -927,7 +946,8 @@
     const SETTINGS_ID = "com.custom.screenchat.settings";
     const MOBILE_INVITES_ID = "com.custom.screenchat.mobileInvites";
     const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
-      bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID };
+      bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID,
+      "token-picker": "com.custom.screenchat.tokenPicker", overlay: OVERLAY_ID };
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
     const GAME_BAR_HEIGHT = 48;
     const GAMES = {
@@ -986,6 +1006,10 @@
       document.getElementById("popover-ui").style.display = "none";
       document.getElementById("chess-ui").hidden = false;
     }
+    if (mode === "token-picker") {
+      document.getElementById("popover-ui").style.display = "none";
+      document.getElementById("token-picker").hidden = false;
+    }
     const gameKey = urlParams.get("game");
     const game = mode === "game" && Object.hasOwn(GAMES, gameKey) ? GAMES[gameKey] : null;
     if (game) {
@@ -1020,7 +1044,11 @@
           bindDrag: (header, draft, onError) => initPanelDrag("bestiary", header, draft, onError)
         });
       } else if (mode === "chess") {
-        initChessWindow(OBR, urlParams).catch(console.error);
+        initChessWindow(OBR, urlParams, bindFloatingPanel).catch(console.error);
+      } else if (mode === "token-picker") {
+        initTokenPicker(OBR, urlParams.get("token"), PANEL_IDS["token-picker"]);
+        bindFloatingPanel("token-picker", document.querySelector("#token-picker header"),
+          document.getElementById("token-picker-content"), () => ({ token: urlParams.get("token") }));
       } else if (game) {
         initGameWindow(gameKey);
       } else if (mode === "initiative") {
@@ -1068,16 +1096,25 @@
       let resize = Promise.resolve();
       const maxHeight = Number(urlParams.get("maxHeight")) || layout.height;
       const resizeFeed = () => {
+        if (anchor.hidden) {
+          requestedHeight = undefined;
+          return;
+        }
         const shown = [pinnedSection, timedList].filter((section) => section.offsetHeight > 0);
         const height = Math.min(maxHeight, Math.max(28,
-          20 + shown.reduce((sum, section) => sum + section.offsetHeight, 0) + Math.max(0, shown.length - 1) * 6));
+          44 + shown.reduce((sum, section) => sum + section.offsetHeight, 0) + Math.max(0, shown.length - 1) * 6));
         if (height === requestedHeight) return;
         requestedHeight = height;
         resize = resize.then(async () => {
+          if (anchor.hidden) return;
           await OBR.popover.setHeight(OVERLAY_ID, height);
           if (layout.align === "flex-end") anchor.scrollTop = anchor.scrollHeight;
         }).catch(console.error);
       };
+      bindFloatingPanel("overlay", document.getElementById("overlay-heading"), anchor, () => ({
+        size: layout.size, align: layout.align, maxHeight
+      }));
+      new MutationObserver(resizeFeed).observe(anchor, { attributes: true, attributeFilter: ["hidden"] });
 
       const canRemove = (item, playerRole) =>
         item.kind !== "roll" && (canModerate(playerRole) || Boolean(playerId && item.senderId === playerId));
@@ -1248,11 +1285,11 @@
       return preview;
     }
 
-    function panelWindowOptions(mode, width, height, left, top, draft = {}) {
+    function panelWindowOptions(mode, width, height, left, top, draft = {}, id = PANEL_IDS[mode]) {
       const url = new URL(window.location.href);
       url.search = new URLSearchParams({ mode, left, top, ...draft });
       return {
-        id: PANEL_IDS[mode],
+        id,
         url: url.href,
         width,
         height,
@@ -1278,7 +1315,7 @@
       ));
     }
 
-    function initPanelDrag(mode, heading, readDraft, onError) {
+    function initPanelDrag(mode, heading, readDraft, onError, id = PANEL_IDS[mode]) {
       if (mobile) return;
       let drag;
       heading.addEventListener("pointerdown", (event) => {
@@ -1294,25 +1331,59 @@
         drag = undefined;
         if (Math.hypot(dx, dy) < 4) return;
         const previousLeft = Number(urlParams.get("left"));
-        const previousTop = Number(urlParams.get("top"));
+        const anchorTop = Number(urlParams.get("top"));
         try {
           const [viewWidth, viewHeight] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
           const width = window.innerWidth;
           const height = window.innerHeight;
+          const origin = urlParams.get("originY");
+          const previousTop = anchorTop - (origin === "BOTTOM" ? height : origin === "CENTER" ? height / 2 : 0);
           const left = Math.max(0, Math.min(previousLeft + dx, viewWidth - width));
           const top = Math.max(0, Math.min(previousTop + dy, viewHeight - height));
           if (left === previousLeft && top === previousTop) return;
           const draft = readDraft();
           await OBR.broadcast.sendMessage(SPELL_MOVE_CHANNEL, {
-            id: PANEL_IDS[mode],
-            next: panelWindowOptions(mode, width, height, left, top, draft),
-            previous: panelWindowOptions(mode, width, height, previousLeft, previousTop, draft)
+            id,
+            next: panelWindowOptions(mode, width, height, left, top, draft, id),
+            previous: panelWindowOptions(mode, width, height, previousLeft, previousTop, draft, id)
           }, { destination: "LOCAL" });
         } catch (error) {
           console.error(error);
           onError();
         }
       });
+    }
+
+    // Interactive popovers can share this control without implementing resize or drag again.
+    function bindFloatingPanel(mode, heading, content, readDraft, id = PANEL_IDS[mode]) {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.textContent = "_";
+      heading.insertBefore(toggle, heading.lastElementChild);
+      let expanded = Number(urlParams.get("floatingHeight")) || window.innerHeight;
+      const render = (collapsed) => {
+        content.hidden = collapsed;
+        const label = collapsed ? "Rozbalit okno" : "Sbalit okno";
+        toggle.title = label;
+        toggle.setAttribute("aria-label", label);
+        toggle.setAttribute("aria-expanded", String(!collapsed));
+      };
+      render(urlParams.get("collapsed") === "1");
+      toggle.addEventListener("click", async () => {
+        toggle.disabled = true;
+        try {
+          if (!content.hidden) expanded = await OBR.popover.getHeight(id) ?? expanded;
+          await OBR.popover.setHeight(id, content.hidden ? expanded : Math.min(expanded, 58));
+          render(!content.hidden);
+        } catch (error) {
+          console.error(error);
+        } finally {
+          toggle.disabled = false;
+        }
+      });
+      initPanelDrag(mode, heading, () => ({
+        ...readDraft(), collapsed: Number(content.hidden), floatingHeight: expanded
+      }), () => OBR.notification.show("Okno se nepodařilo přesunout.").catch(console.error), id);
     }
 
     async function watchMetadata(onChange) {
@@ -1380,6 +1451,7 @@
     async function initBackground() {
       listenForDiceRolls(OBR);
       listenForChess(OBR).catch(console.error);
+      initTokenMenus(OBR, (token) => openPanel("token-picker", { token })).catch(console.error);
       const clearMessages = (isConnected) => updateRoomMessages(async () => {
         if (!isConnected()) throw new Error("Chat connection closed");
         await OBR.room.setMetadata({ [META_KEY]: [] });
@@ -1397,6 +1469,12 @@
         gamePage.search = "?mode=game";
         const valid = [next, previous].every((options) => {
           if (panelMode) return options?.id === id && options.url?.startsWith(panelPage.href + "&");
+          if (typeof id === "string" && id.startsWith("com.custom.screenchat.chess.")) {
+            const chessPage = new URL(window.location.href);
+            chessPage.search = "?mode=chess";
+            return options?.id === id && options.url?.startsWith(chessPage.href + "&") &&
+              new URL(options.url).searchParams.get("id") === id.slice("com.custom.screenchat.chess.".length);
+          }
           if (typeof id === "string" && id.startsWith(GAME_WINDOW_PREFIX)) {
             return options?.id === id && options.url?.startsWith(gamePage.href + "&") &&
               new URL(options.url).searchParams.get("game") === id.slice(GAME_WINDOW_PREFIX.length);
@@ -1487,8 +1565,10 @@
         ? viewportWidth - width - gap : (viewportWidth - width) / 2;
       const top = vertical === "top" ? gap : vertical === "bottom"
         ? viewportHeight - gap : viewportHeight / 2;
+      const originY = vertical === "bottom" ? "BOTTOM" : vertical === "top" ? "TOP" : "CENTER";
       const url = new URL(window.location.href);
-      url.search = new URLSearchParams({ mode: "overlay", size: layout.size, align: layout.align, maxHeight: height });
+      url.search = new URLSearchParams({ mode: "overlay", size: layout.size, align: layout.align,
+        maxHeight: height, left, top, originY });
 
       await OBR.popover.open({
         id: OVERLAY_ID,
@@ -1497,7 +1577,7 @@
         height: Math.min(height, 80),
         anchorReference: "POSITION",
         anchorPosition: { left, top },
-        transformOrigin: { horizontal: "LEFT", vertical: vertical === "bottom" ? "BOTTOM" : vertical === "top" ? "TOP" : "CENTER" },
+        transformOrigin: { horizontal: "LEFT", vertical: originY },
         hidePaper: true,
         disableClickAway: true
       });
@@ -1643,10 +1723,10 @@
       const status = document.getElementById("mobile-status");
       close.addEventListener("click", () => OBR.popover.close(MOBILE_INVITES_ID).catch(console.error));
       initMobileControls(OBR, readStorage, urlParams.get("relayAddress")).catch(console.error);
-      initPanelDrag("mobile-invites", close.parentElement, () => {
+      bindFloatingPanel("mobile-invites", close.parentElement, document.getElementById("mobile-host-content"), () => {
         const relayAddress = address.value.trim();
         return relayOrigin(relayAddress) ? { relayAddress } : {};
-      }, () => { status.textContent = "Okno mobilního chatu se nepodařilo přesunout."; });
+      });
     }
 
     function initSettings() {
@@ -1694,8 +1774,8 @@
         control.addEventListener("change", updateSaveButton);
       }
       updateSaveButton();
-      initPanelDrag("settings", document.querySelector("#settings-ui .settings-heading"), readSettings,
-        () => showStatus("Nastavení se nepodařilo přesunout."));
+      bindFloatingPanel("settings", document.querySelector("#settings-ui .settings-heading"),
+        document.getElementById("settings-content"), readSettings);
       saveButton.addEventListener("click", async () => {
         const layout = normalizeLayout(readSettings());
         try {
@@ -1868,6 +1948,12 @@
         input.focus();
       });
       input.addEventListener("input", resizeInput);
+      for (const event of ["dragenter", "dragover", "drop"]) {
+        input.addEventListener(event, (drag) => {
+          drag.preventDefault();
+          if (drag.dataTransfer) drag.dataTransfer.dropEffect = "none";
+        });
+      }
       window.addEventListener("resize", resizeInput);
       questionButton.addEventListener("click", () => {
         questionButton.setAttribute("aria-pressed", String(questionButton.getAttribute("aria-pressed") !== "true"));
