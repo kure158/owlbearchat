@@ -156,8 +156,7 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
     const timeOut = () => {
       if (connection === socket) retry("Server neodpověděl. Zkouším znovu…");
     };
-    // A cold Render Web Service can take about a minute to accept connections.
-    let timeout = setTimeout(timeOut, 90000);
+    let timeout = setTimeout(timeOut, 8000);
     socket.addEventListener("open", () => {
       if (connection !== socket) return;
       clearTimeout(timeout);

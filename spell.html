@@ -83,7 +83,7 @@
     const dataUrl = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/spells/";
     const params = new URLSearchParams(location.search);
     const mobile = params.get("mobile") === "1" && window.parent !== window;
-    const OBR = mobile ? window.parent.screenChatMobile : (await import("https://esm.sh/@owlbear-rodeo/sdk")).default;
+    const OBR = mobile ? window.parent.screenChatMobile : (await import("./vendor/owlbear-sdk.mjs")).default;
     if (mobile) document.documentElement.classList.add("mobile-window");
     const query = params.get("q") ?? "";
     const collapsedHeight = 56;

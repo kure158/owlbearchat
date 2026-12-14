@@ -115,6 +115,9 @@
   height: var(--frame-height, auto);
   pointer-events: none;
 }
+.mobile-toast[data-position^="bottom-"] { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
+.mobile-toast[data-position$="-left"] { right: auto; left: max(12px, env(safe-area-inset-left)); }
+.mobile-toast[data-position="center"] { top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%); }
 .mobile-roll-notice { padding: 10px; }
 .mobile-window :is(.settings-heading, #game-ui header, header:has(.window-actions)) {
   cursor: auto;

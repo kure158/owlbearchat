@@ -10,7 +10,7 @@ export function mobileClient(metadataKey) {
   const endpoint = new URL("/chat", location.href);
   endpoint.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   const updates = new Set();
-  const ready = new Set();
+  const playerChanges = new Set();
   const listeners = new Map();
   const requests = new Map();
   const windows = new Map();
@@ -51,7 +51,7 @@ export function mobileClient(metadataKey) {
     connectButton.disabled = true;
     const connection = new WebSocket(endpoint);
     socket = connection;
-    let timeout = setTimeout(() => connection.close(), 90000);
+    let timeout = setTimeout(() => connection.close(), 8000);
     connection.addEventListener("open", () => {
       clearTimeout(timeout);
       timeout = setTimeout(() => connection.close(), 8000);
@@ -72,11 +72,8 @@ export function mobileClient(metadataKey) {
         form.hidden = true;
         panel.hidden = false;
         setStatus(`Připojeno jako ${nickname}${role === "GM" ? " · GM" : ""}`);
-        if (!initialized) {
-          initialized = true;
-          for (const callback of ready) callback();
-          ready.clear();
-        }
+        initialized = true;
+        for (const callback of playerChanges) callback({ role, color: "#bb86fc", name: nickname });
       } else if (event?.type === "result") {
         requests.get(event.requestId)?.(event.ok ? undefined : new Error("Odeslání se nepotvrdilo."), event.item);
       } else if (event?.type === "roll" && joined) {
@@ -91,7 +88,7 @@ export function mobileClient(metadataKey) {
       if (code === INVITE_REVOKED) {
         form.hidden = true;
         setStatus("Pozvánka už neplatí. Požádej GM o nový odkaz.");
-      } else if (code !== 1008 && (initialized || invite.startsWith("v1_"))) {
+      } else if (code !== 1008 && initialized) {
         form.hidden = true;
         const hostUnavailable = code === HOST_UNAVAILABLE;
         setStatus(hostUnavailable ? "Čekám, až se GM připojí v Owlbearu…" : "Spojení vypadlo. Připojuji znovu…");
@@ -104,7 +101,6 @@ export function mobileClient(metadataKey) {
     });
   }
 
-  panel.hidden = true;
   form.hidden = !INVITE_PATTERN.test(invite);
   setStatus(form.hidden ? "Otevři pozvánku od GM." : "Připoj se pod jménem, které uvidí ostatní.");
   try { nicknameInput.value = localStorage.getItem("screenchat.mobileNickname") ?? ""; } catch {}
@@ -127,6 +123,7 @@ export function mobileClient(metadataKey) {
     frame.title = toast ? "Výsledek hodu" : "Screen Chat";
     frame.src = address.href;
     container.dataset.mode = address.searchParams.get("mode") ?? "";
+    if (toast) container.dataset.position = address.searchParams.get("position") || "bottom-right";
     container.className = toast ? "mobile-toast" : "mobile-dialog";
     container.style.setProperty("--frame-height", `${height}px`);
     container.append(frame);
@@ -143,15 +140,14 @@ export function mobileClient(metadataKey) {
   const client = {
     publishMessage: (draft) => send("send", { draft }),
     onReady(callback) {
-      if (initialized) callback();
-      else ready.add(callback);
+      callback();
     },
     player: {
       id: "mobile",
       getName: async () => nickname,
       getRole: async () => role,
       getColor: async () => "#bb86fc",
-      onChange() {}
+      onChange(callback) { playerChanges.add(callback); }
     },
     room: {
       id: invite,

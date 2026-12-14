@@ -187,6 +187,7 @@
       display: flex; justify-content: space-between; align-items: center;
       gap: 5px; flex: 0 0 48px; padding: 5px 10px; background: var(--bg);
     }
+    #dice-results header { cursor: grab; touch-action: none; user-select: none; }
     #dice-results-content { background: var(--bg); padding: 5px 10px; }
     #dice-toast { margin: 3px; padding: 8px; background: var(--surface); border-radius: 8px; overflow-wrap: anywhere; }
     html.dice-window, html.dice-window body { background: transparent; color-scheme: only light; }
@@ -784,6 +785,16 @@
             <option value="bottom-right">Vpravo dole</option>
           </select>
         </div>
+        <div class="field">
+          <label for="rollPosition-select">Umístění výsledků hodů</label>
+          <select id="rollPosition-select">
+            <option value="top-left">Vlevo nahoře</option>
+            <option value="top-right">Vpravo nahoře</option>
+            <option value="center">Uprostřed</option>
+            <option value="bottom-left">Vlevo dole</option>
+            <option value="bottom-right" selected>Vpravo dole</option>
+          </select>
+        </div>
         <div class="row">
           <button type="button" class="icon-button" id="export-settings-btn" title="Stáhnout zálohu JSON" aria-label="Stáhnout zálohu JSON"><img src="icons/download.svg" alt="" /></button>
           <button type="button" class="icon-button" id="import-settings-btn" title="Nahrát zálohu JSON" aria-label="Nahrát zálohu JSON"><img src="icons/upload.svg" alt="" /></button>
@@ -794,7 +805,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.0</p>
+      <p class="app-version">Verze 0.12.1</p>
     </div>
   </section>
 
@@ -857,7 +868,7 @@
         <button type="button" id="initiative-close" aria-label="Zavřít výsledky">×</button>
       </div>
     </header>
-    <div id="dice-results-content"><ol id="initiative-results-list"></ol></div>
+    <div id="dice-results-content"><ol id="initiative-results-list"></ol><p id="initiative-status" role="status"></p></div>
   </aside>
   <aside id="dice-toast" hidden>
     <div id="dice-animation" aria-hidden="true" hidden></div>
@@ -865,7 +876,7 @@
   </aside>
 
   <script type="module">
-    import { dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
+    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
     import { initBestiary, initBestiaryWindow } from "./bestiary.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -877,7 +888,7 @@
     const SETTINGS_ID = "com.custom.screenchat.settings";
     const MOBILE_INVITES_ID = "com.custom.screenchat.mobileInvites";
     const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
-      bestiary: "com.custom.screenchat.bestiary" };
+      bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID };
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
     const GAME_BAR_HEIGHT = 48;
     const GAMES = {
@@ -902,7 +913,8 @@
       width: 440,
       height: 260,
       align: "flex-end",
-      position: "bottom-left"
+      position: "bottom-left",
+      rollPosition: "bottom-right"
     };
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -913,7 +925,7 @@
     if (mobile && !mobileWindow) document.getElementById("mobile-entry").hidden = false;
     const OBR = mobileWindow ? window.parent.screenChatMobile
       : mobile ? (await import("./mobile.js")).mobileClient(META_KEY)
-      : (await import("https://esm.sh/@owlbear-rodeo/sdk")).default;
+      : (await import("./vendor/owlbear-sdk.mjs")).default;
 
     if (mode === "overlay" || mode === "background") {
       document.documentElement.classList.add("overlay-mode");
@@ -966,7 +978,8 @@
       } else if (game) {
         initGameWindow(gameKey);
       } else if (mode === "initiative") {
-        initDiceWindow(OBR, mode, urlParams);
+        initDiceWindow(OBR, mode, urlParams, false,
+          (header, draft, onError) => initPanelDrag("initiative", header, draft, onError));
       } else if (mode === "dice-toast") {
         initDiceWindow(OBR, mode, urlParams, true);
       } else {
@@ -1196,7 +1209,7 @@
         OBR.viewport.getHeight()
       ]);
       const width = Math.min(mode === "bestiary" ? 520 : 360, Math.max(1, viewportWidth - 32));
-      const preferredHeight = { settings: 340, bestiary: 560 }[mode] ?? 260;
+      const preferredHeight = { settings: 380, bestiary: 560 }[mode] ?? 260;
       const height = Math.min(preferredHeight, Math.max(1, viewportHeight - 32));
       await OBR.popover.open(panelWindowOptions(
         mode, width, height, (viewportWidth - width) / 2, (viewportHeight - height) / 2,
@@ -1287,7 +1300,8 @@
       const choices = {
         size: ["small", "medium", "large"],
         align: ["flex-start", "flex-end"],
-        position: ["top-left", "top-right", "center", "bottom-left", "bottom-right"]
+        position: ["top-left", "top-right", "center", "bottom-left", "bottom-right"],
+        rollPosition: ["top-left", "top-right", "center", "bottom-left", "bottom-right"]
       };
       const layout = Object.fromEntries(Object.entries(choices).map(([key, options]) => {
         const selected = options.find((option) => String(option) === String(value?.[key]));

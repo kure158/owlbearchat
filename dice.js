@@ -5,7 +5,7 @@ const MAX_DICE = 100;
 const MAX_BATCH = 50;
 const TOAST_READY_CHANNEL = "com.custom.screenchat.diceToastReady";
 const TOAST_ID = "com.custom.screenchat.diceToast";
-const INITIATIVE_ID = "com.custom.screenchat.initiative";
+export const DICE_INITIATIVE_ID = "com.custom.screenchat.initiative";
 const UINT32_RANGE = 2 ** 32;
 const TOAST_DURATION_MS = 2000;
 const ROLL_ANIMATION_MS = 500;
@@ -53,7 +53,9 @@ export function parseDiceFormula(formula) {
 }
 
 export function rollDice({ dice, bonus }, mode = "", random = crypto) {
-  if (mode && dice.get(20) !== 2) throw new Error("Pro ADV nebo DIS vyber přesně dvě d20.");
+  if (mode && (dice.size !== 1 || dice.get(20) !== 2)) {
+    throw new Error("ADV a DIS lze použít jen pro hod 2d20.");
+  }
   const groups = [...dice].map(([sides, count]) => {
     const values = Array.from({ length: count }, () => rollDie(sides, random));
     const kept = sides === 20 && mode
@@ -262,7 +264,8 @@ export function initDice(OBR, { mobile = false } = {}) {
       renderResult(latest, rows.at(-1));
       latest.hidden = false;
       say(rows.length === 1 ? "" : `Iniciativa: ${rows.length} hodů`);
-      const tasks = [announce(results, initiative)];
+      const privateBatch = isGM && initiative && results.length > 1;
+      const tasks = [privateBatch ? Promise.resolve() : announce(results, initiative)];
       if (initiative && isGM) {
         const values = results.map(({ groups }) => groups[0].values[0]);
         tasks.push(openDiceWindow(OBR, "initiative", { rolls: values.join(","), bonus: rows[0].total - values[0] }));
@@ -319,14 +322,24 @@ export function initDice(OBR, { mobile = false } = {}) {
         return;
       }
       dice.set(sides, (dice.get(sides) ?? 0) + 1);
+      mode = "";
       renderSelection();
     }, `Přidat d${sides}`);
     typeButtons.set(sides, button);
   }
   for (const value of ["ADV", "DIS"]) {
     get(`dice-${value.toLowerCase()}`).addEventListener("click", () => {
-      mode = mode === value ? "" : value;
+      if (busy) return;
+      dice.clear();
+      dice.set(20, 2);
+      mode = value;
       renderSelection();
+      try {
+        const expression = formula();
+        execute(expression, () => [rollDice(parseDiceFormula(expression), value)]);
+      } catch (error) {
+        say(error.message);
+      }
     });
   }
   get("dice-bonus").addEventListener("input", renderSelection);
@@ -437,17 +450,31 @@ export function initDice(OBR, { mobile = false } = {}) {
 
 async function openDiceWindow(OBR, mode, params) {
   const initiative = mode === "initiative";
+  if (!initiative && OBR.modal) {
+    const id = `${TOAST_ID}.${crypto.randomUUID()}`;
+    const url = new URL("roll.html", window.location.href);
+    url.search = new URLSearchParams({ mode, windowId: id, transport: "modal", position: rollPosition(), ...params });
+    await OBR.modal.open({
+      id, url: url.href, fullScreen: true,
+      hidePaper: true, hideBackdrop: true, disablePointerEvents: true
+    });
+    return id;
+  }
   const [viewportWidth, viewportHeight] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
   const gap = 16;
   const width = Math.min(initiative ? 320 : 260, Math.max(1, viewportWidth - 2 * gap));
   const height = Math.min(initiative ? 62 + params.rolls.split(",").length * 28 : 108,
     Math.max(1, viewportHeight - 2 * gap));
-  const id = initiative ? INITIATIVE_ID : `${TOAST_ID}.${crypto.randomUUID()}`;
+  const id = initiative ? DICE_INITIATIVE_ID : `${TOAST_ID}.${crypto.randomUUID()}`;
+  const position = initiative ? "top-right" : rollPosition();
+  const [vertical, horizontal] = position.split("-");
+  const left = horizontal === "left" ? gap : horizontal === "right" ? viewportWidth - width - gap : (viewportWidth - width) / 2;
+  const top = vertical === "top" ? gap : vertical === "bottom" ? viewportHeight - height - gap : (viewportHeight - height) / 2;
   const url = new URL(window.location.href);
-  url.search = new URLSearchParams({ mode, windowId: id, ...params });
+  url.search = new URLSearchParams({ mode, windowId: id, position, left, top, expandedHeight: height, ...params });
   if (initiative) {
     try {
-      await OBR.popover.close(INITIATIVE_ID);
+      await OBR.popover.close(DICE_INITIATIVE_ID);
     } catch {
       // Some hosts reject closing a window that has not been opened yet.
     }
@@ -458,12 +485,26 @@ async function openDiceWindow(OBR, mode, params) {
     width,
     height,
     anchorReference: "POSITION",
-    anchorPosition: { left: viewportWidth - width - gap, top: initiative ? gap : viewportHeight - height - gap },
+    anchorPosition: { left, top },
     transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
     hidePaper: true,
     disableClickAway: true
   });
   return id;
+}
+
+function rollPosition() {
+  try {
+    const position = JSON.parse(localStorage.getItem("obr_screenchat_layout_v3"))?.rollPosition;
+    if (["top-left", "top-right", "center", "bottom-left", "bottom-right"].includes(position)) return position;
+  } catch {
+    // The default also applies when storage is disabled.
+  }
+  return "bottom-right";
+}
+
+function closeRollWindow(OBR, id, modal = Boolean(OBR.modal)) {
+  return (modal ? OBR.modal : OBR.popover).close(id);
 }
 
 export function listenForDiceRolls(OBR) {
@@ -488,7 +529,7 @@ export function listenForDiceRolls(OBR) {
         await wait(100);
       }
       if (!rendered.delete(id)) {
-        await OBR.popover.close(id).catch(console.error);
+        await closeRollWindow(OBR, id).catch(console.error);
         throw new Error("Okno hodu se nenačetlo.");
       }
     })).catch(console.error);
@@ -504,7 +545,9 @@ async function displayRolls(OBR, { sender, initiative, totals, animations }, wai
       const animation = JSON.stringify(Array.isArray(animations) ? animations[index] ?? null : null);
       const id = await openDiceWindow(OBR, "dice-toast", { sender: displayName, total, label, animation });
       if (waitForReady) await waitForReady(id);
-      await wait(TOAST_DURATION_MS + ROLL_ANIMATION_MS);
+      await wait(TOAST_DURATION_MS + ROLL_ANIMATION_MS + 150);
+      // The window normally closes itself. Keep a second cleanup path if its frame stalled.
+      await closeRollWindow(OBR, id).catch(() => {});
     } catch (error) {
       console.error(error);
       try {
@@ -520,7 +563,7 @@ async function displayRolls(OBR, { sender, initiative, totals, animations }, wai
 
 let toastReveal;
 
-export function initDiceWindow(OBR, mode, params, notifyReady = false) {
+export function initDiceWindow(OBR, mode, params, notifyReady = false, bindDrag) {
   const get = (id) => document.getElementById(id);
   if (mode === "dice-toast") {
     const toast = get("dice-toast");
@@ -538,7 +581,7 @@ export function initDiceWindow(OBR, mode, params, notifyReady = false) {
         .catch(console.error);
       toastReveal.then(async () => {
         await wait(TOAST_DURATION_MS);
-        await OBR.popover.close(id);
+        await closeRollWindow(OBR, id, params.get("transport") === "modal");
       }).catch(console.error);
     }
     return;
@@ -563,25 +606,42 @@ export function initDiceWindow(OBR, mode, params, notifyReady = false) {
     content.textContent = "Výsledky iniciativy se nepodařilo načíst.";
   }
   panel.hidden = false;
-  let expandedHeight = window.innerHeight;
+  let expandedHeight = Number(params.get("expandedHeight")) || window.innerHeight;
+  const header = panel.querySelector("header");
+  let scroll = Number(params.get("scroll")) || 0;
+  const setCollapsed = (collapsed) => {
+    content.hidden = collapsed;
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.setAttribute("aria-label", collapsed ? "Rozbalit výsledky" : "Sbalit výsledky");
+  };
+  setCollapsed(params.get("collapsed") === "1");
+  if (!content.hidden) panel.scrollTop = scroll;
+  bindDrag?.(header, () => ({
+    rolls: params.get("rolls"), bonus: params.get("bonus"),
+    expandedHeight, collapsed: Number(content.hidden), scroll: content.hidden ? scroll : panel.scrollTop
+  }), () => {
+    get("initiative-status").textContent = "Přehled iniciativy se nepodařilo přesunout.";
+  });
   OBR.viewport.getHeight().then(async (viewportHeight) => {
-    const headerHeight = panel.querySelector("header").offsetHeight;
+    const headerHeight = header.offsetHeight;
     const measured = headerHeight + content.scrollHeight;
     if (!measured || !Number.isFinite(viewportHeight)) return;
     if (content.hidden || toggle.disabled) return;
     const height = Math.min(Math.max(48, viewportHeight - 32), measured);
-    await OBR.popover.setHeight(INITIATIVE_ID, height);
+    await OBR.popover.setHeight(DICE_INITIATIVE_ID, height);
     expandedHeight = height;
   }).catch(console.error);
   toggle.addEventListener("click", async () => {
     const collapsing = !content.hidden;
     toggle.disabled = true;
     try {
-      if (collapsing) expandedHeight = await OBR.popover.getHeight(INITIATIVE_ID) ?? window.innerHeight;
-      await OBR.popover.setHeight(INITIATIVE_ID, collapsing ? Math.min(48, expandedHeight) : expandedHeight);
-      content.hidden = collapsing;
-      toggle.setAttribute("aria-expanded", String(!collapsing));
-      toggle.setAttribute("aria-label", collapsing ? "Rozbalit výsledky" : "Sbalit výsledky");
+      if (collapsing) {
+        expandedHeight = await OBR.popover.getHeight(DICE_INITIATIVE_ID) ?? expandedHeight;
+        scroll = panel.scrollTop;
+      }
+      await OBR.popover.setHeight(DICE_INITIATIVE_ID, collapsing ? Math.min(48, expandedHeight) : expandedHeight);
+      setCollapsed(collapsing);
+      if (!collapsing) panel.scrollTop = scroll;
     } catch (error) {
       console.error(error);
     } finally {
@@ -589,7 +649,7 @@ export function initDiceWindow(OBR, mode, params, notifyReady = false) {
     }
   });
   get("initiative-close").addEventListener("click", () => {
-    OBR.popover.close(INITIATIVE_ID).catch(console.error);
+    OBR.popover.close(DICE_INITIATIVE_ID).catch(console.error);
   });
 }
 

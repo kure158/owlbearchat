@@ -12,7 +12,10 @@ const javascript = "text/javascript; charset=utf-8";
 const pages = new Map([
   ["/", ["index.html", html]],
   ["/spell.html", ["spell.html", html]],
+  ["/roll.html", ["roll.html", html]],
   ["/dice.js", ["dice.js", javascript]],
+  ["/bestiary.js", ["bestiary.js", javascript]],
+  ["/vendor/owlbear-sdk.mjs", ["vendor/owlbear-sdk.mjs", javascript]],
   ["/mobile.js", ["mobile.js", javascript]],
   ["/mobile-host.js", ["mobile-host.js", javascript]],
   ["/mobile-protocol.js", ["mobile-protocol.js", javascript]],
