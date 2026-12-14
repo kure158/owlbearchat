@@ -72,7 +72,8 @@
   </header>
   <div id="spell-content">
     <p id="status" role="status">Hledám kouzlo…</p>
-    <label id="variants" hidden>Výsledek <select id="matches"></select></label>
+  <label id="variants" hidden>Výsledek <select id="matches"></select></label>
+  <output id="full-match" style="display: block; overflow-wrap: anywhere;"></output>
     <main id="spell" hidden>
       <dl id="facts"></dl>
       <section id="description" lang="en" aria-label="Popis kouzla"></section>
@@ -326,10 +327,16 @@
         option.value = String(index);
       });
       document.getElementById("variants").hidden = results.length === 1;
-      matches.addEventListener("change", () => renderSpell(results[Number(matches.value)]));
+      const renderMatch = () => {
+        const label = matches.selectedOptions[0]?.textContent ?? "";
+        document.getElementById("full-match").textContent = label;
+        matches.title = label;
+        renderSpell(results[matches.selectedIndex]);
+      };
+      matches.addEventListener("change", renderMatch);
       matches.value = params.get("match") ?? "0";
       if (matches.selectedIndex < 0) matches.selectedIndex = 0;
-      renderSpell(results[matches.selectedIndex]);
+      renderMatch();
       status.hidden = true;
       document.getElementById("spell").hidden = false;
       if (params.has("scroll")) {

@@ -146,7 +146,15 @@
     #creature-rolls { margin: 5px 0; }
     #creature-rolls button { text-align: left; }
     #creature-result { display: block; min-height: 2.8em; margin-top: 5px; color: var(--text); }
-    .critical-hit { display: block; color: var(--danger); font-weight: 700; font-size: 0.72rem; }
+    .creature-action-rolls { display: flex; flex-wrap: wrap; align-items: flex-start; }
+    .creature-action-roll { position: relative; display: inline-flex; padding-bottom: 16px; }
+    .stat-action .creature-action-roll button { margin: 0; }
+    .creature-roll-gap { flex: 0 0 auto; }
+    .spell-match-full { display: block; white-space: normal; overflow-wrap: anywhere; color: var(--text); }
+    .critical-hit {
+      position: absolute; top: calc(100% - 16px); left: 0; white-space: nowrap;
+      color: var(--danger); font-weight: 700; font-size: 0.72rem; pointer-events: none;
+    }
     .critical-hit[hidden] { display: none; }
     #token-picker { height: 100%; }
     #token-picker-list { overflow-y: auto; margin: 0; padding: 0; list-style: none; }
@@ -881,7 +889,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.10</p>
+      <p class="app-version">Verze 0.12.11</p>
       </div>
     </div>
   </section>
@@ -956,7 +964,7 @@
 
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
-    import { initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.10";
+    import { initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.11";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -970,7 +978,7 @@
     const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
       bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID,
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.10";
+    const APP_VERSION = "0.12.11";
     const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
@@ -1635,7 +1643,7 @@
       const top = Math.min((viewportHeight - height) / 2 + offset, (viewportHeight - height) - 16);
       const id = `com.custom.screenchat.spell.${crypto.randomUUID()}`;
       const url = new URL("spell.html", window.location.href);
-      url.search = new URLSearchParams({ q: query, id, left, top, height });
+      url.search = new URLSearchParams({ q: query, id, left, top, height, v: APP_VERSION });
       await OBR.popover.open({
         id,
         url: url.href,

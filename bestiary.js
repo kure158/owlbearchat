@@ -371,6 +371,8 @@ function sectionAccent(title) {
 
 function readRollLines(value, prefix = "") {
   return value.split(/\r?\n/).filter((line) => line.trim()).map((line) => {
+    const spacer = line.trim();
+    if (/^-+$/.test(spacer)) return { label: prefix + spacer, formula: "" };
     const separator = line.indexOf("=");
     const label = rollLabel(line.slice(0, separator).trim());
     const formula = line.slice(separator + 1).replace(/\s/g, "");
@@ -378,6 +380,10 @@ function readRollLines(value, prefix = "") {
     parseDiceFormula(formula);
     return { label: prefix + label, formula };
   });
+}
+
+function formatRollLine(label, formula) {
+  return formula ? `${displayedRoll(label)} = ${formula}` : displayedRoll(label);
 }
 
 function numberPairs(text) {
@@ -436,14 +442,7 @@ export function customStatblock(form, spells = []) {
     creature.sections.push({ title: "Akce", entries: spells.map(({ name, lines }) => ({ label: name, lines: lines.map(plain) })) });
     for (const spell of spells) creature.rolls.push(...actionRolls(spell.name, spell.lines));
   }
-  for (const line of String(form.get("rolls") ?? "").split(/\r?\n/).map((text) => text.trim()).filter(Boolean)) {
-    const separator = line.indexOf("=");
-    if (separator <= 0) throw new Error("Vlastní hod zapiš ve formátu Název = 1d20+5.");
-    const label = rollLabel(line.slice(0, separator).trim());
-    const formula = line.slice(separator + 1).replace(/\s/g, "");
-    parseDiceFormula(formula);
-    creature.rolls.unshift({ label, formula });
-  }
+  creature.rolls.unshift(...readRollLines(String(form.get("rolls") ?? "")));
   return creature;
 }
 
@@ -464,6 +463,14 @@ function setupSpellPicker(parent, { addId, initial = [] } = {}) {
   query.setAttribute("aria-label", "Hledat kouzlo na 5etools");
   const matches = document.createElement("select");
   matches.setAttribute("aria-label", "Výsledky hledání kouzel");
+  const selectedName = document.createElement("output");
+  selectedName.className = "spell-match-full";
+  const updateSelectedName = () => {
+    selectedName.textContent = matches.selectedOptions[0]?.textContent ?? "";
+    matches.title = selectedName.textContent;
+  };
+  matches.addEventListener("change", updateSelectedName);
+  const editions = { XPHB: "PHB 2024", PHB: "PHB 2014" };
   const status = document.createElement("p");
   status.setAttribute("role", "status");
   const list = document.createElement("ul");
@@ -493,10 +500,12 @@ function setupSpellPicker(parent, { addId, initial = [] } = {}) {
       matches.replaceChildren();
       for (const entry of candidates) {
         const option = document.createElement("option");
-        option.textContent = `${entry.n} · ${sources[entry.s]}`;
+        const source = sources[entry.s];
+        option.textContent = `${entry.n} · ${editions[source] ?? source}`;
         option.value = sources[entry.s];
         matches.append(option);
       }
+      updateSelectedName();
       add.disabled = !candidates.length;
       status.textContent = candidates.length ? "" : "Kouzlo nebylo nalezeno.";
     } catch (error) {
@@ -507,7 +516,7 @@ function setupSpellPicker(parent, { addId, initial = [] } = {}) {
   query.addEventListener("keydown", (event) => {
     if (event.key === "Enter") { event.preventDefault(); search(); }
   });
-  parent.append(matches);
+  parent.append(matches, selectedName);
   const add = button(parent, "Přidat kouzlo do akcí", async () => {
     const entry = candidates[matches.selectedIndex];
     if (!entry || selected.has(entry.u)) return;
@@ -995,10 +1004,19 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
 
     const addRoll = (parent, roll, caption = roll.label, isAction = false) => {
       used.add(roll);
+      if (!roll.formula && /^-+$/.test(caption)) {
+        const gap = document.createElement("span");
+        gap.className = "creature-roll-gap";
+        gap.style.width = `${caption.length * 3}px`;
+        gap.setAttribute("aria-hidden", "true");
+        parent.append(gap);
+        return;
+      }
       const target = isAction ? document.createElement("span") : parent;
       const marker = isAction ? document.createElement("span") : undefined;
       button(target, `${caption} ${roll.formula}`, () => performRoll(roll.formula, roll.label, "", marker));
       if (marker) {
+        target.className = "creature-action-roll";
         marker.className = "critical-hit";
         marker.textContent = "Kritický zásah";
         marker.hidden = true;
@@ -1046,9 +1064,12 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
           block.append(paragraph);
         }
         if (entry.label) {
+          const row = document.createElement("div");
+          row.className = "creature-action-rolls";
           for (const roll of next.rolls.filter(({ label }) => label.startsWith(entry.label + " · "))) {
-            addRoll(block, roll, roll.label.slice(entry.label.length + 3), target === actions);
+            addRoll(row, roll, roll.label.slice(entry.label.length + 3), target === actions);
           }
+          if (row.childElementCount) block.append(row);
         }
         target.append(block);
       }
@@ -1133,8 +1154,8 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         const linked = prefix ? edited.rolls.filter((roll) => roll.label.startsWith(prefix) && !assigned.has(roll)) : [];
         for (const roll of linked) assigned.add(roll);
         entry.rolls = field(row, "Hody této akce (jeden na řádek)",
-          linked.map(({ label, formula }) => `${displayedRoll(label.slice(prefix.length))} = ${formula}`).join("\n"), true);
-        entry.rolls.placeholder = "zásah = 1d20+5\nzranění = 2d6+3";
+          linked.map(({ label, formula }) => formatRollLine(label.slice(prefix.length), formula)).join("\n"), true);
+        entry.rolls.placeholder = "zásah = 1d20+5\n----\nzranění = 2d6+3";
       }
       return entry;
     };
@@ -1158,7 +1179,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     editSpellPicker = setupSpellPicker(fieldset("Kouzla z 5etools"), { initial: detached?.spells });
     const rolls = field(fieldset("Bonusové hody"), "Hody mimo akce (např. STR, test = 1d20-1)",
       edited.rolls.filter((roll) => !assigned.has(roll))
-        .map(({ label, formula }) => `${displayedRoll(label)} = ${formula}`).join("\n"), true);
+        .map(({ label, formula }) => formatRollLine(label, formula)).join("\n"), true);
     readDraft = () => {
       const title = name.value.trim();
       if (!title) throw new Error("Zadej název příšery.");
@@ -1199,7 +1220,9 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       }
       const previousOrder = new Map(edited.rolls.map(({ label, formula }, index) => [`${label}=${formula}`, index]));
       const rank = ({ label, formula }) => previousOrder.get(`${label}=${formula}`) ?? Infinity;
-      updatedRolls.sort((a, b) => rank(a) - rank(b));
+      if (!updatedRolls.some(({ formula }) => !formula) && updatedRolls.every((roll) => Number.isFinite(rank(roll)))) {
+        updatedRolls.sort((a, b) => rank(a) - rank(b));
+      }
       const currentFacts = new Map(facts.map(([label, input]) => [label, input.value.trim()]).filter(([, value]) => value));
       const changed = new Map(["Dovednosti", "Záchrany"].filter((label) =>
         currentFacts.get(label) !== details.get(label)).map((label) => [label, currentFacts.get(label)]));
