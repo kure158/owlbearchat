@@ -103,6 +103,35 @@
     #mobile-status { margin: 7px 0 0; color: var(--muted); font-size: 0.74rem; }
     #mobile-status:empty { display: none; }
     #dice-tab-panel { flex-shrink: 0; font-size: 0.76rem; }
+    #bestiary-tab-panel { flex-shrink: 0; font-size: 0.78rem; }
+    .bestiary-form { display: grid; gap: 6px; margin: 8px 0; }
+    .bestiary-form input, .bestiary-form textarea, #creature-bonus {
+      width: 100%; padding: 5px 7px; color: var(--text); background: var(--surface);
+      border: 1px solid var(--border); border-radius: 6px;
+    }
+    .bestiary-form textarea { min-height: 48px; }
+    .bestiary-form .row > input, .bestiary-form .field { min-width: 0; }
+    .creature-abilities { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 5px; }
+    #bestiary-library { list-style: none; padding: 0; }
+    #bestiary-library li + li { margin-top: 5px; }
+    #bestiary-library button { width: 100%; text-align: left; }
+    html.bestiary-window, html.bestiary-window body { background: transparent; color-scheme: only light; }
+    #bestiary-window:not([hidden]) { display: flex; flex-direction: column; height: 100%; }
+    #bestiary-window header {
+      flex: 0 0 48px; padding: 0 8px; background: var(--bg); display: flex; align-items: center;
+      gap: 5px; cursor: grab; touch-action: none; user-select: none;
+    }
+    #creature-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 1rem; margin: 0; }
+    #bestiary-content { flex: 1; min-height: 0; padding: 8px 12px; background: var(--bg); overflow-y: auto; scrollbar-width: none; font-size: 0.85rem; }
+    #creature-facts { margin: 8px 0; }
+    #creature-facts dt { font-weight: 600; }
+    #creature-facts dd { margin: 0 0 3px; }
+    #creature-actions h2 { font-size: 0.95rem; }
+    #creature-actions p { margin: 5px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #creature-rolls { margin: 5px 0; }
+    #creature-rolls button { text-align: left; }
+    #creature-bonus { width: 65px; }
+    #creature-result { display: block; margin-top: 5px; color: var(--text); }
     .dice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
     .dice-controls button[aria-pressed="true"] { border-color: var(--accent); background: #352c46; color: #dec9f6; }
     .dice-bonus-row { margin-bottom: 5px; }
@@ -574,6 +603,7 @@
       <div id="panel-tabs" role="tablist" aria-label="Záložky">
         <button type="button" class="icon-button" id="chat-tab" role="tab" aria-selected="true" aria-controls="chat-tab-panel" title="Chat" aria-label="Chat"><img src="icons/message-square.svg" alt="" /><span class="mobile-tab-label" hidden>Chat</span></button>
         <button type="button" class="icon-button" id="dice-tab" role="tab" aria-selected="false" aria-controls="dice-tab-panel" tabindex="-1" title="Kostky" aria-label="Kostky"><img src="icons/dices.svg" alt="" /><span class="mobile-tab-label" hidden>Kostky</span></button>
+        <button type="button" class="icon-button" id="bestiary-tab" role="tab" aria-selected="false" aria-controls="bestiary-tab-panel" tabindex="-1" title="Bestiář" aria-label="Bestiář"><img src="icons/book.svg" alt="" /><span class="mobile-tab-label" hidden>Bestiář</span></button>
       </div>
       <button type="button" class="icon-button danger-btn" id="clear-history-btn" title="Vymazat místní historii" aria-label="Smazat historii"><span class="trash-icon" aria-hidden="true"></span></button>
     </div>
@@ -657,7 +687,62 @@
         <ol id="dice-history"></ol>
       </section>
     </section>
+    <section id="bestiary-tab-panel" role="tabpanel" aria-labelledby="bestiary-tab" tabindex="0" hidden>
+      <form class="bestiary-form" id="bestiary-search">
+        <label for="creature-query">Hledat příšeru na 5etools</label>
+        <div class="row">
+          <input id="creature-query" type="search" required maxlength="100" placeholder="Goblin" />
+          <button type="submit" class="icon-button" aria-label="Vyhledat" title="Vyhledat"><img src="icons/search.svg" alt="" /></button>
+        </div>
+      </form>
+      <details>
+        <summary>Vytvořit vlastní příšeru</summary>
+        <form class="bestiary-form" id="bestiary-create">
+          <label class="field">Název <input name="name" required maxlength="80" /></label>
+          <div class="row">
+            <label class="field">AC <input name="ac" type="number" value="10" required min="0" max="99" /></label>
+            <label class="field">HP <input name="hp" type="number" value="1" required min="1" max="99999" /></label>
+            <label class="field">Rychlost <input name="speed" value="30 ft." maxlength="80" /></label>
+          </div>
+          <div class="creature-abilities" id="custom-abilities"></div>
+          <label class="field">Vlastnosti a akce <textarea name="description" rows="2" maxlength="4000"></textarea></label>
+          <label class="field">Vlastní hody (jeden na řádek)
+            <textarea name="rolls" rows="2" maxlength="1500" placeholder="Zásah = 1d20+5&#10;Zranění = 2d6+3"></textarea>
+          </label>
+          <button type="submit">Přidat příšeru</button>
+        </form>
+      </details>
+      <p id="bestiary-status" role="status" hidden></p>
+      <h2>Moje příšery</h2>
+      <ul id="bestiary-library"></ul>
+    </section>
   </div>
+
+  <section id="bestiary-window" aria-labelledby="creature-title" hidden>
+    <header>
+      <h1 id="creature-title">Bestiář</h1>
+      <button type="button" id="creature-add" aria-label="Přidat do bestiáře" title="Přidat do bestiáře" disabled>+</button>
+      <button type="button" id="creature-toggle" aria-label="Sbalit kartu" aria-controls="bestiary-content" aria-expanded="true">_</button>
+      <button type="button" id="creature-close" aria-label="Zavřít kartu">×</button>
+    </header>
+    <div id="bestiary-content">
+      <p id="creature-status" role="status" hidden></p>
+      <label id="creature-matches-row" hidden>Výsledek <select id="creature-matches"></select></label>
+      <article id="creature-card" hidden>
+        <dl id="creature-facts"></dl>
+        <div id="creature-stats" class="creature-abilities"></div>
+        <div id="creature-actions"></div>
+        <div class="dice-controls">
+          <label>Bonus <input id="creature-bonus" type="number" step="1" value="0" /></label>
+          <button type="button" id="creature-adv" aria-pressed="false">ADV</button>
+          <button type="button" id="creature-dis" aria-pressed="false">DIS</button>
+        </div>
+        <div id="creature-rolls" class="dice-controls"></div>
+        <output id="creature-result" aria-live="polite"></output>
+        <p><a id="creature-source" target="_blank" rel="noopener noreferrer" hidden>Otevřít na 5etools</a></p>
+      </article>
+    </div>
+  </section>
 
   <section id="settings-ui" hidden>
     <div class="display-settings">
@@ -709,7 +794,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.11.9</p>
+      <p class="app-version">Verze 0.12.0</p>
     </div>
   </section>
 
@@ -781,6 +866,7 @@
 
   <script type="module">
     import { dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
+    import { initBestiary, initBestiaryWindow } from "./bestiary.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
 
@@ -790,7 +876,8 @@
     const OVERLAY_ID = "com.custom.screenchat.feed";
     const SETTINGS_ID = "com.custom.screenchat.settings";
     const MOBILE_INVITES_ID = "com.custom.screenchat.mobileInvites";
-    const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID };
+    const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
+      bestiary: "com.custom.screenchat.bestiary" };
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
     const GAME_BAR_HEIGHT = 48;
     const GAMES = {
@@ -838,6 +925,11 @@
     if (mode === "mobile-invites") {
       document.getElementById("popover-ui").style.display = "none";
     }
+    if (mode === "bestiary") {
+      document.documentElement.classList.add("bestiary-window");
+      document.getElementById("popover-ui").style.display = "none";
+      document.getElementById("bestiary-window").hidden = false;
+    }
     const gameKey = urlParams.get("game");
     const game = mode === "game" && Object.hasOwn(GAMES, gameKey) ? GAMES[gameKey] : null;
     if (game) {
@@ -866,6 +958,11 @@
         initSettings();
       } else if (mode === "mobile-invites") {
         if (!mobile) initMobileInviteWindow();
+      } else if (mode === "bestiary") {
+        initBestiaryWindow(OBR, urlParams, {
+          mobile, id: PANEL_IDS.bestiary,
+          bindDrag: (header, draft, onError) => initPanelDrag("bestiary", header, draft, onError)
+        });
       } else if (game) {
         initGameWindow(gameKey);
       } else if (mode === "initiative") {
@@ -875,6 +972,7 @@
       } else {
         initPopoverController(mobile ? OBR.publishMessage : publishMessage);
         initDice(OBR, { mobile });
+        initBestiary(OBR, (draft) => openPanel("bestiary", draft));
         if (mobile) {
           listenForDiceRolls(OBR);
           const apply = (value) => {
@@ -1092,15 +1190,17 @@
       };
     }
 
-    async function openPanel(mode) {
+    async function openPanel(mode, draft = {}) {
       const [viewportWidth, viewportHeight] = await Promise.all([
         OBR.viewport.getWidth(),
         OBR.viewport.getHeight()
       ]);
-      const width = Math.min(360, Math.max(1, viewportWidth - 32));
-      const height = Math.min(mode === "settings" ? 340 : 260, Math.max(1, viewportHeight - 32));
+      const width = Math.min(mode === "bestiary" ? 520 : 360, Math.max(1, viewportWidth - 32));
+      const preferredHeight = { settings: 340, bestiary: 560 }[mode] ?? 260;
+      const height = Math.min(preferredHeight, Math.max(1, viewportHeight - 32));
       await OBR.popover.open(panelWindowOptions(
-        mode, width, height, (viewportWidth - width) / 2, (viewportHeight - height) / 2
+        mode, width, height, (viewportWidth - width) / 2, (viewportHeight - height) / 2,
+        mode === "bestiary" ? { ...draft, expandedHeight: height } : draft
       ));
     }
 

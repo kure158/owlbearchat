@@ -1,0 +1,495 @@
+import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js";
+
+const DATA_ROOT = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/";
+const BESTIARY_URL = "https://5e.tools/bestiary.html";
+const ABILITIES = ["str", "dex", "con", "int", "wis", "cha"];
+const WINDOW_BAR_HEIGHT = 48;
+const SECTIONS = [
+  ["trait", "Vlastnosti"], ["action", "Akce"], ["bonus", "Bonusové akce"],
+  ["reaction", "Reakce"], ["legendary", "Legendární akce"], ["mythic", "Mytické akce"],
+  ["lairActions", "Akce doupěte"]
+];
+const get = (id) => document.getElementById(id);
+const normalize = (text) => text.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
+const signed = (number) => number < 0 ? String(number) : `+${number}`;
+const libraryKey = (playerId) => `com.custom.screenchat.bestiary.${playerId}`;
+const fileCache = new Map();
+
+function showStatus(node, text) {
+  node.textContent = text;
+  node.hidden = !text;
+}
+
+function readLibrary(key) {
+  try {
+    const data = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCreature(key, creature) {
+  const library = readLibrary(key);
+  if (library.some(({ id }) => id === creature.id)) return false;
+  localStorage.setItem(key, JSON.stringify([...library, creature]));
+  return true;
+}
+
+function fetchData(path) {
+  if (!fileCache.has(path)) {
+    const request = fetch(DATA_ROOT + path, { signal: AbortSignal.timeout(10000) }).then((response) => {
+      if (!response.ok) throw new Error(`5etools: HTTP ${response.status}`);
+      return response.json();
+    }).catch((error) => {
+      fileCache.delete(path);
+      throw error;
+    });
+    fileCache.set(path, request);
+  }
+  return fileCache.get(path);
+}
+
+export async function searchBestiary(query) {
+  const target = normalize(query);
+  if (!target) return [];
+  const { x: entries, m } = await fetchData("search/index.json");
+  const sources = Object.fromEntries(Object.entries(m.s).map(([name, index]) => [index, name]));
+  const matches = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    if (entry.c !== 1 || typeof entry.n !== "string" || typeof entry.u !== "string") continue;
+    const name = normalize(entry.n);
+    if (!name.includes(target)) continue;
+    const source = sources[entry.s];
+    if (!source || seen.has(entry.u)) continue;
+    seen.add(entry.u);
+    matches.push({ name: entry.n, hash: entry.u, source, rank: name === target ? 0 : name.startsWith(target) ? 1 : 2 });
+  }
+  return matches.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name) ||
+    Number(b.source === "XMM") - Number(a.source === "XMM") || a.source.localeCompare(b.source)).slice(0, 60);
+}
+
+async function loadCreature(match) {
+  const index = await fetchData("data/bestiary/index.json");
+  const readSource = async (source) => {
+    const file = index[source];
+    if (!/^bestiary-[\w-]+\.json$/i.test(file ?? "")) throw new Error("Zdroj příšery není dostupný.");
+    return (await fetchData(`data/bestiary/${file}`)).monster;
+  };
+  const canonical = decodeURIComponent(match.hash.slice(0, match.hash.lastIndexOf("_")));
+  const entries = await readSource(match.source);
+  const raw = entries.find(({ name }) => normalize(name) === normalize(canonical)) ??
+    entries.find(({ name }) => normalize(name) === normalize(match.name));
+  if (!raw) throw new Error("Záznam ve zdrojové knize chybí.");
+  if (raw._copy) {
+    // Applying 5etools copy modifications requires its full renderer. Avoid showing unmodified base stats.
+    throw new Error("Tento odvozený statblock lze zobrazit na 5etools.");
+  }
+  return normalizeStatblock(raw, match.hash);
+}
+
+function plain(text) {
+  return String(text).replace(/\{@(\w+)(?:\s+([^{}]*))?\}/g, (_, tag, content = "") => {
+    const [value, , display] = content.split("|");
+    if (tag === "hit" && /^-?\d+$/.test(value)) return signed(Number(value));
+    if (tag === "dc") return `DC ${value}`;
+    if (tag === "h") return "Hit: ";
+    if (tag === "hom" || tag === "m") return "Miss: ";
+    if (["atk", "atkr", "actSave", "actSaveSuccess", "actSaveFail"].includes(tag)) return "";
+    return display || value;
+  });
+}
+
+function entryLines(entry) {
+  if (typeof entry === "string") return [entry];
+  if (Array.isArray(entry)) return entry.flatMap(entryLines);
+  if (!entry || typeof entry !== "object") return [];
+  const lines = [
+    ...entryLines(entry.headerEntries), ...entryLines(entry.entries ?? entry.entry),
+    ...entryLines(entry.items), ...entryLines(entry.footerEntries)
+  ];
+  return entry.name && lines.length ? [`${entry.name}. ${lines[0]}`, ...lines.slice(1)] : lines;
+}
+
+function actionRolls(name, lines) {
+  const rolls = new Map();
+  for (const line of lines) {
+    for (const [, tag, value] of line.matchAll(/\{@(hit|damage|dice)\s+([^{}|]+)(?:\|[^{}]*)?\}/g)) {
+      const formula = tag === "hit" ? `1d20${signed(Number(value))}` : value.replace(/\s/g, "");
+      try {
+        parseDiceFormula(formula);
+        const label = `${name} · ${tag === "hit" ? "zásah" : tag === "damage" ? "zranění" : "hod"}`;
+        rolls.set(`${label}:${formula}`, { label, formula });
+      } catch {
+        // Unsupported notation stays in the description.
+      }
+    }
+  }
+  return [...rolls.values()];
+}
+
+function names(value) {
+  if (Array.isArray(value)) return value.map(names).filter(Boolean).join(", ");
+  if (value && typeof value === "object") {
+    return Object.values(value).filter((part) => typeof part !== "boolean").map(names).filter(Boolean).join(" ");
+  }
+  return value == null ? "" : plain(value);
+}
+
+export function normalizeStatblock(raw, hash) {
+  const ac = (raw.ac ?? []).map((value) =>
+    typeof value === "number" ? String(value) : value.special ?? [value.ac, names(value.from)].filter(Boolean).join(" · ")
+  ).join(" / ");
+  const hp = raw.hp?.special ?? [raw.hp?.average, raw.hp?.formula && `(${raw.hp.formula})`].filter(Boolean).join(" ");
+  const speed = Object.entries(raw.speed ?? {}).filter(([, value]) => Number.isFinite(value) || Number.isFinite(value?.number))
+    .map(([type, value]) => `${type} ${value?.number ?? value} ft.${value?.condition ? ` ${plain(value.condition)}` : ""}`).join(", ");
+  const modifiers = (values) => Object.entries(values ?? {}).filter(([, modifier]) => /^[+-]?\d+$/.test(String(modifier)));
+  const checks = ABILITIES.filter((ability) => Number.isInteger(raw[ability])).map((ability) => ({
+    label: `${ability.toUpperCase()} · test`,
+    formula: `1d20${signed(Math.floor((raw[ability] - 10) / 2))}`
+  }));
+  const saves = ABILITIES.filter((ability) => Number.isInteger(raw[ability])).map((ability) => {
+    const specific = Number(raw.save?.[ability]);
+    const bonus = Number.isInteger(specific) ? specific : Math.floor((raw[ability] - 10) / 2);
+    return { label: `${ability.toUpperCase()} · záchrana`, formula: `1d20${signed(bonus)}` };
+  });
+  const skills = modifiers(raw.skill).map(([label, bonus]) => ({ label, formula: `1d20${signed(Number(bonus))}` }));
+  const sections = [];
+  const rolls = [...checks, ...saves, ...skills];
+  for (const [key, title] of SECTIONS) {
+    if (!Array.isArray(raw[key])) continue;
+    const entries = raw[key].map((entry) => {
+      const label = entry.name ?? title;
+      const lines = entryLines(entry.entries ?? entry);
+      rolls.push(...actionRolls(label, lines));
+      return { label: entry.name, lines: lines.map(plain) };
+    });
+    sections.push({ title, entries });
+  }
+  if (Array.isArray(raw.spellcasting)) {
+    const entries = raw.spellcasting.map((entry) => ({
+      label: entry.name,
+      lines: [
+        ...entryLines(entry.headerEntries).map(plain),
+        ...["constant", "will", "daily", "spells"].filter((key) => entry[key]).map((key) => `${key}: ${names(entry[key])}`),
+        ...entryLines(entry.footerEntries).map(plain)
+      ]
+    }));
+    sections.push({ title: "Sesílání kouzel", entries });
+  }
+  return {
+    id: `5etools:${hash}`, name: raw.name, source: raw.source, hash,
+    stats: Object.fromEntries(ABILITIES.map((key) => [key, raw[key]])),
+    facts: [
+      ["Typ", names(raw.type)], ["Velikost", names(raw.size)], ["Přesvědčení", names(raw.alignment)],
+      ["AC", plain(ac)], ["HP", plain(hp)], ["Rychlost", speed],
+      ["Záchrany", modifiers(raw.save).map(([key, value]) => `${key.toUpperCase()} ${value}`).join(", ")],
+      ["Dovednosti", modifiers(raw.skill).map(([key, value]) => `${key} ${value}`).join(", ")],
+      ["Zranitelnosti", names(raw.vulnerable)], ["Odolnosti", names(raw.resist)],
+      ["Imunity", names(raw.immune)], ["Imunity vůči stavům", names(raw.conditionImmune)],
+      ["Smysly", [names(raw.senses), raw.passive != null ? `pasivní Vnímání ${raw.passive}` : ""].filter(Boolean).join(", ")],
+      ["Jazyky", names(raw.languages)], ["CR", names(raw.cr?.cr ?? raw.cr)],
+      ["Zdroj", [raw.source, raw.page && `str. ${raw.page}`].filter(Boolean).join(", ")]
+    ].filter(([, value]) => value),
+    sections, rolls
+  };
+}
+
+export function customStatblock(form) {
+  const name = String(form.get("name") ?? "").trim();
+  if (!name) throw new Error("Zadej název příšery.");
+  const stats = Object.fromEntries(ABILITIES.map((key) => [key, Number(form.get(key))]));
+  const ac = Number(form.get("ac"));
+  const hp = Number(form.get("hp"));
+  if (Object.values(stats).some((value) => !Number.isInteger(value) || value < 1 || value > 30) ||
+    !Number.isInteger(ac) || ac < 0 || ac > 99 || !Number.isInteger(hp) || hp < 1 || hp > 99999) {
+    throw new Error("Zkontroluj AC, HP a hodnoty vlastností.");
+  }
+  const description = String(form.get("description") ?? "").trim();
+  const creature = normalizeStatblock({ name, ac: [ac], hp: { average: hp }, ...stats });
+  creature.id = `custom:${crypto.randomUUID()}`;
+  creature.facts.push(["Rychlost", String(form.get("speed") ?? "")], ["Zdroj", "Vlastní příšera"]);
+  if (description) creature.sections.push({ title: "Vlastnosti a akce", entries: [{ lines: [description] }] });
+  for (const line of String(form.get("rolls") ?? "").split(/\r?\n/).map((text) => text.trim()).filter(Boolean)) {
+    const separator = line.indexOf("=");
+    if (separator <= 0) throw new Error("Vlastní hod zapiš ve formátu Název = 1d20+5.");
+    const label = line.slice(0, separator).trim();
+    const formula = line.slice(separator + 1).replace(/\s/g, "");
+    parseDiceFormula(formula);
+    creature.rolls.unshift({ label, formula });
+  }
+  return creature;
+}
+
+function button(parent, label, action) {
+  const control = document.createElement("button");
+  control.type = "button";
+  control.textContent = label;
+  control.addEventListener("click", action);
+  parent.append(control);
+  return control;
+}
+
+export function initBestiary(OBR, openWindow) {
+  const key = libraryKey(OBR.player.id);
+  const status = get("bestiary-status");
+  const open = (draft) => {
+    showStatus(status, "");
+    openWindow(draft).catch((error) => {
+      console.error(error);
+      showStatus(status, "Okno bestiáře se nepodařilo otevřít.");
+    });
+  };
+  const library = get("bestiary-library");
+  const refresh = () => {
+    const saved = readLibrary(key);
+    library.replaceChildren();
+    for (const creature of saved) {
+      const item = document.createElement("li");
+      button(item, creature.name + (creature.source ? ` · ${creature.source}` : ""), () => open({ creature: creature.id }));
+      library.append(item);
+    }
+  };
+  const fields = get("custom-abilities");
+  for (const ability of ABILITIES) {
+    const label = document.createElement("label");
+    label.className = "field";
+    label.append(ability.toUpperCase());
+    const input = document.createElement("input");
+    Object.assign(input, { name: ability, type: "number", value: "10", min: "1", max: "30", required: true });
+    label.append(input);
+    fields.append(label);
+  }
+  get("bestiary-search").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const query = get("creature-query").value.trim();
+    if (query) open({ query });
+  });
+  get("bestiary-create").addEventListener("submit", (event) => {
+    event.preventDefault();
+    try {
+      const creature = customStatblock(new FormData(event.currentTarget));
+      saveCreature(key, creature);
+      refresh();
+      event.currentTarget.reset();
+      open({ creature: creature.id });
+    } catch (error) {
+      showStatus(status, error.message || "Příšeru se nepodařilo uložit.");
+    }
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === key || event.key === null) refresh();
+  });
+  refresh();
+}
+
+export function creatureRoll(formula, extraBonus, mode, random = crypto) {
+  const parsed = parseDiceFormula(formula);
+  if (!Number.isSafeInteger(extraBonus) || Math.abs(extraBonus) > 999999) {
+    throw new Error("Zadej platný celočíselný bonus.");
+  }
+  parsed.bonus += extraBonus;
+  if (mode && parsed.dice.get(20) === 1) parsed.dice.set(20, 2);
+  return rollDice(parsed, mode, random);
+}
+
+export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
+  const key = libraryKey(OBR.player.id);
+  const status = get("creature-status");
+  const title = get("creature-title");
+  const content = get("bestiary-content");
+  const toggle = get("creature-toggle");
+  const add = get("creature-add");
+  const matches = get("creature-matches");
+  const card = get("creature-card");
+  const source = get("creature-source");
+  const bonusInput = get("creature-bonus");
+  const resultOutput = get("creature-result");
+  const announce = createDiceAnnouncer(OBR, mobile);
+  const query = params.get("query");
+  const savedId = params.get("creature");
+  let mark = params.get("rollMode") === "ADV" ? "ADV" : params.get("rollMode") === "DIS" ? "DIS" : "";
+  let creature;
+  let request = 0;
+  let expandedHeight = Number(params.get("expandedHeight")) || window.innerHeight;
+  let scroll = Number(params.get("scroll")) || 0;
+  const report = (text) => showStatus(status, text);
+
+  const markMode = (mode) => {
+    mark = mode;
+    get("creature-adv").setAttribute("aria-pressed", String(mark === "ADV"));
+    get("creature-dis").setAttribute("aria-pressed", String(mark === "DIS"));
+  };
+  markMode(mark);
+  if (params.has("bonus")) bonusInput.value = params.get("bonus");
+  for (const mode of ["ADV", "DIS"]) {
+    get(`creature-${mode.toLowerCase()}`).addEventListener("click", () => markMode(mark === mode ? "" : mode));
+  }
+  const setCollapsed = (collapsed) => {
+    content.hidden = collapsed;
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.setAttribute("aria-label", collapsed ? "Rozbalit kartu" : "Sbalit kartu");
+    toggle.title = toggle.getAttribute("aria-label");
+  };
+  setCollapsed(params.get("collapsed") === "1");
+  toggle.addEventListener("click", async () => {
+    const collapsed = !content.hidden;
+    toggle.disabled = true;
+    try {
+      if (collapsed) {
+        expandedHeight = await OBR.popover.getHeight(id) ?? expandedHeight;
+        scroll = content.scrollTop;
+      }
+      await OBR.popover.setHeight(id, collapsed ? Math.min(WINDOW_BAR_HEIGHT, expandedHeight) : expandedHeight);
+      setCollapsed(collapsed);
+      if (!collapsed) content.scrollTop = scroll;
+    } catch (error) {
+      console.error(error);
+      report("Výšku okna se nepodařilo změnit.");
+    } finally {
+      toggle.disabled = false;
+    }
+  });
+  get("creature-close").addEventListener("click", () => OBR.popover.close(id).catch(console.error));
+  bindDrag(document.querySelector("#bestiary-window header"), () => ({
+    ...(savedId ? { creature: savedId } : { query, match: matches.value }),
+    expandedHeight, collapsed: Number(content.hidden), bonus: bonusInput.value,
+    rollMode: mark, scroll: content.hidden ? scroll : content.scrollTop
+  }), () => report("Okno se nepodařilo přesunout."));
+
+  const render = (next) => {
+    creature = next;
+    title.textContent = next.name;
+    const facts = get("creature-facts");
+    facts.replaceChildren();
+    for (const [label, value] of next.facts) {
+      const term = document.createElement("dt");
+      const detail = document.createElement("dd");
+      term.textContent = label;
+      detail.textContent = value;
+      facts.append(term, detail);
+    }
+    const stats = get("creature-stats");
+    stats.replaceChildren();
+    for (const ability of ABILITIES) {
+      if (!Number.isInteger(next.stats[ability])) continue;
+      const value = next.stats[ability];
+      const item = document.createElement("strong");
+      item.textContent = `${ability.toUpperCase()} ${value} (${signed(Math.floor((value - 10) / 2))})`;
+      stats.append(item);
+    }
+    const actions = get("creature-actions");
+    actions.replaceChildren();
+    for (const section of next.sections) {
+      const heading = document.createElement("h2");
+      heading.textContent = section.title;
+      actions.append(heading);
+      for (const entry of section.entries) {
+        for (const [index, line] of entry.lines.entries()) {
+          const paragraph = document.createElement("p");
+          if (!index && entry.label) {
+            const name = document.createElement("strong");
+            name.textContent = `${entry.label}. `;
+            paragraph.append(name);
+          }
+          paragraph.append(line);
+          actions.append(paragraph);
+        }
+      }
+    }
+    resultOutput.textContent = "";
+    const rolls = get("creature-rolls");
+    rolls.replaceChildren();
+    for (const { label, formula } of next.rolls) {
+      button(rolls, `${label} (${formula})`, async () => {
+        const extra = bonusInput.value === "" && !bonusInput.validity.badInput ? 0 : bonusInput.valueAsNumber;
+        try {
+          const result = creatureRoll(formula, extra, mark);
+          const name = `${next.name} · ${label}`;
+          const total = document.createElement("strong");
+          total.className = "dice-total";
+          total.textContent = result.total;
+          resultOutput.replaceChildren(`${name} = ${result.detail} = `, total);
+          report("");
+          try {
+            recordDiceHistory(OBR.player.id, [{ label: name, detail: result.detail, total: result.total }]);
+          } catch (error) {
+            console.error(error);
+            report("Hod proběhl, ale historii se nepodařilo uložit.");
+          }
+          await announce([result]);
+        } catch (error) {
+          report(error.message || "Hod se nepodařilo provést.");
+        }
+      });
+    }
+    source.hidden = !next.hash;
+    if (next.hash) source.href = `${BESTIARY_URL}#${next.hash}`;
+    add.disabled = readLibrary(key).some(({ id }) => id === next.id);
+    card.hidden = false;
+    if (!content.hidden && scroll) content.scrollTop = scroll;
+  };
+
+  add.hidden = Boolean(savedId);
+  add.addEventListener("click", () => {
+    if (!creature) return;
+    try {
+      saveCreature(key, creature);
+      add.disabled = true;
+      report("Příšera je v bestiáři.");
+    } catch (error) {
+      console.error(error);
+      report("Příšeru se nepodařilo uložit.");
+    }
+  });
+  if (savedId) {
+    const saved = readLibrary(key).find(({ id }) => id === savedId);
+    if (saved) render(saved);
+    else report("Tato příšera v místním bestiáři chybí.");
+    return;
+  }
+  report("Hledám v bestiáři 5etools…");
+  searchBestiary(query ?? "").then((results) => {
+    if (!results.length) {
+      report(`Příšeru „${query ?? ""}“ jsem nenašel.`);
+      return;
+    }
+    for (const match of results) {
+      const option = document.createElement("option");
+      option.value = match.hash;
+      option.textContent = `${match.name} · ${match.source}`;
+      matches.append(option);
+    }
+    get("creature-matches-row").hidden = results.length === 1;
+    if (results.some(({ hash }) => hash === params.get("match"))) matches.value = params.get("match");
+    const load = async () => {
+      const number = ++request;
+      const match = results[matches.selectedIndex];
+      if (!match) return;
+      report("Načítám statblock…");
+      add.disabled = true;
+      card.hidden = true;
+      try {
+        const next = await loadCreature(match);
+        if (number !== request) return;
+        render(next);
+        report("");
+      } catch (error) {
+        if (number !== request) return;
+        report(error.message + " ");
+        const link = document.createElement("a");
+        link.href = `${BESTIARY_URL}#${match.hash}`;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Otevřít záznam na 5etools";
+        status.append(link);
+      }
+    };
+    matches.addEventListener("change", () => { scroll = 0; load(); });
+    return load();
+  }).catch((error) => {
+    console.error(error);
+    report("Katalog 5etools se nepodařilo načíst.");
+  });
+}

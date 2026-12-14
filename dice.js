@@ -154,6 +154,31 @@ export function dicePresetKey(playerId) {
   return `com.custom.screenchat.dicePresets.${playerId}`;
 }
 
+const diceHistoryKey = (playerId) => `com.custom.screenchat.diceHistory.${playerId}`;
+
+export function recordDiceHistory(playerId, rows) {
+  const key = diceHistoryKey(playerId);
+  const history = [...rows.slice().reverse(), ...storedList(key)].slice(0, 100);
+  localStorage.setItem(key, JSON.stringify(history));
+}
+
+export function createDiceAnnouncer(OBR, mobile = false) {
+  let localNotices = Promise.resolve();
+  return async (results, initiative = false) => {
+    const sender = await OBR.player.getName();
+    const event = {
+      id: crypto.randomUUID(), sentAt: Date.now(),
+      sender, senderId: OBR.player.id, initiative, totals: results.map(({ total }) => total),
+      animations: results.map(animationForRoll)
+    };
+    localNotices = localNotices.then(() => displayRolls(OBR, event)).catch(console.error);
+    await OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "REMOTE" });
+    if (!mobile) {
+      OBR.broadcast.sendMessage(LOCAL_ROLL_CHANNEL, event, { destination: "LOCAL" }).catch(console.error);
+    }
+  };
+}
+
 function addButton(parent, text, run, title = text) {
   const button = document.createElement("button");
   button.type = "button";
@@ -169,14 +194,14 @@ export function initDice(OBR, { mobile = false } = {}) {
   const status = get("dice-status");
   const say = (text) => { status.textContent = text; };
   const presetKey = dicePresetKey(OBR.player.id);
-  const historyKey = `com.custom.screenchat.diceHistory.${OBR.player.id}`;
+  const historyKey = diceHistoryKey(OBR.player.id);
   let presets = storedList(presetKey);
   let history = storedList(historyKey);
   const dice = new Map();
   let mode = "";
   let busy = false;
   let isGM = false;
-  let localNotices = Promise.resolve();
+  const announce = createDiceAnnouncer(OBR, mobile);
 
   const setRole = (role) => {
     isGM = role === "GM";
@@ -237,21 +262,7 @@ export function initDice(OBR, { mobile = false } = {}) {
       renderResult(latest, rows.at(-1));
       latest.hidden = false;
       say(rows.length === 1 ? "" : `Iniciativa: ${rows.length} hodů`);
-      const tasks = [
-        (async () => {
-          const sender = await OBR.player.getName();
-          const event = {
-            id: crypto.randomUUID(), sentAt: Date.now(),
-            sender, senderId: OBR.player.id, initiative, totals: rows.map(({ total }) => total),
-            animations: results.map(animationForRoll)
-          };
-          localNotices = localNotices.then(() => displayRolls(OBR, event)).catch(console.error);
-          await OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "REMOTE" });
-          if (!mobile) {
-            OBR.broadcast.sendMessage(LOCAL_ROLL_CHANNEL, event, { destination: "LOCAL" }).catch(console.error);
-          }
-        })()
-      ];
+      const tasks = [announce(results, initiative)];
       if (initiative && isGM) {
         const values = results.map(({ groups }) => groups[0].values[0]);
         tasks.push(openDiceWindow(OBR, "initiative", { rolls: values.join(","), bonus: rows[0].total - values[0] }));
@@ -412,9 +423,14 @@ export function initDice(OBR, { mobile = false } = {}) {
   renderHistory();
   renderPresets();
   window.addEventListener("storage", (event) => {
-    if (event.key !== presetKey && event.key !== null) return;
-    presets = storedList(presetKey);
-    renderPresets();
+    if (event.key === presetKey || event.key === null) {
+      presets = storedList(presetKey);
+      renderPresets();
+    }
+    if (event.key === historyKey || event.key === null) {
+      history = storedList(historyKey);
+      renderHistory();
+    }
   });
   if (!mobile) resizeDicePanel(OBR);
 }
