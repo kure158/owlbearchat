@@ -28,6 +28,11 @@ const TOKEN_LAYERS = ["CHARACTER", "PROP", "MOUNT"];
 const isToken = (item) => TOKEN_LAYERS.includes(item?.layer);
 const fileCache = new Map();
 
+export function bestiaryWindowHeight(viewportHeight, top, desiredHeight) {
+  const maximum = Math.min(viewportHeight * 0.8, viewportHeight - Math.max(0, top) - 20);
+  return Math.max(1, Math.floor(Math.min(maximum, Math.max(WINDOW_BAR_HEIGHT, desiredHeight))));
+}
+
 function showStatus(node, text) {
   node.textContent = text;
   node.hidden = !text;
@@ -862,6 +867,8 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   const status = get("creature-status");
   const title = get("creature-title");
   const content = get("bestiary-content");
+  const measure = get("bestiary-measure");
+  const header = document.querySelector("#bestiary-window header");
   const toggle = get("creature-toggle");
   const add = get("creature-add");
   const matches = get("creature-matches");
@@ -885,6 +892,22 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   let expandedHeight = Number(params.get("expandedHeight")) || window.innerHeight;
   let scroll = Number(params.get("scroll")) || 0;
   const report = (text) => showStatus(status, text);
+  let resize = Promise.resolve();
+  const fitContent = () => {
+    if (detached || content.hidden || toggle.disabled) return;
+    resize = resize.then(async () => {
+      if (content.hidden || toggle.disabled) return;
+      const viewportHeight = await OBR.viewport.getHeight();
+      if (!Number.isFinite(viewportHeight) || content.hidden || toggle.disabled) return;
+      const top = mobile ? 0 : Number(params.get("top")) || 0;
+      const desired = header.offsetHeight + measure.offsetHeight + 16;
+      if (!header.offsetHeight || !measure.offsetHeight) return;
+      const height = bestiaryWindowHeight(viewportHeight, top, desired);
+      if (height === expandedHeight) return;
+      await OBR.popover.setHeight(id, height);
+      expandedHeight = height;
+    }).catch(console.error);
+  };
   const slotContainer = get("creature-spell-slots");
   const spellSlotsKey = (creatureId) => `com.custom.screenchat.spellSlots.${JSON.stringify([OBR.player.id, creatureId])}`;
   const readUsedSlots = (key) => {
@@ -971,13 +994,21 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       report("Výšku okna se nepodařilo změnit.");
     } finally {
       toggle.disabled = false;
+      fitContent();
     }
   });
   get("creature-close").addEventListener("click", () => OBR.popover.close(id).catch(console.error));
-  bindDrag(document.querySelector("#bestiary-window header"), () => ({
+  bindDrag(header, () => ({
     ...(savedId ? { creature: savedId } : { query, match: matches.value }),
     expandedHeight, collapsed: Number(content.hidden), scroll: content.hidden ? scroll : content.scrollTop
   }), () => report("Okno se nepodařilo přesunout."));
+  if (!detached && typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(fitContent);
+    observer.observe(measure);
+    observer.observe(header);
+    window.addEventListener("resize", fitContent);
+  }
+  fitContent();
 
   const performRoll = async (formula, label, mode, actionMarker) => {
     if (!creature) return;
@@ -1275,8 +1306,11 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       return { title, entries: rows };
     });
     sectionOrder = () => sections.map(({ entries }) => entries.map(({ orderId }) => orderId));
-    editSpellPicker = setupSpellPicker(fieldset("Kouzla z 5etools"), { initial: detached?.spells });
-    const rolls = field(fieldset("Bonusové hody"), "Hody mimo akce (např. STR, test = 1d20-1)",
+    const spellsAndRolls = document.createElement("div");
+    spellsAndRolls.className = "creature-edit-grid";
+    editFields.append(spellsAndRolls);
+    editSpellPicker = setupSpellPicker(fieldset("Kouzla z 5etools", spellsAndRolls), { initial: detached?.spells });
+    const rolls = field(fieldset("Bonusové hody", spellsAndRolls), "Hody mimo akce (např. STR, test = 1d20-1)",
       edited.rolls.filter((roll) => !assigned.has(roll))
         .map(({ label, formula }) => formatRollLine(label, formula)).join("\n"), true);
     readDraft = () => {

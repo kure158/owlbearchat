@@ -127,6 +127,7 @@
     .creature-reorder { display: flex; justify-content: flex-end; gap: 3px; }
     .creature-reorder button { padding: 2px 6px; }
     .creature-description summary { color: var(--muted); cursor: pointer; }
+    .creature-description { margin-bottom: 1.35em; }
     .creature-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
     .creature-slots fieldset { margin: 0; padding: 3px 4px; min-width: 0; border: 1px solid var(--border); border-radius: 5px; }
     .creature-slots input { margin: 2px 1px; accent-color: var(--accent); }
@@ -151,6 +152,7 @@
     #creature-subtitle { color: var(--muted); font-size: 0.7rem; }
     #creature-vitals { flex-shrink: 0; font-size: 0.72rem; color: #dec9f6; }
     #bestiary-content { flex: 1; min-height: 0; padding: 8px 12px; background: var(--bg); overflow-y: auto; scrollbar-width: none; font-size: 0.85rem; }
+    #bestiary-measure { display: flow-root; }
     #creature-facts { margin: 8px 0; }
     #creature-facts dt { font-weight: 600; }
     #creature-facts dd { margin: 0 0 3px; }
@@ -799,6 +801,7 @@
       <button type="button" id="creature-close" aria-label="Zavřít kartu">×</button>
     </header>
     <div id="bestiary-content">
+      <div id="bestiary-measure">
       <p id="creature-status" role="status" hidden></p>
       <label id="creature-matches-row" hidden>Výsledek <select id="creature-matches"></select></label>
       <article id="creature-card" hidden>
@@ -826,6 +829,7 @@
         <div id="creature-edit-fields" class="bestiary-form"></div>
         <div class="row"><button type="submit">Uložit</button><button type="button" id="creature-edit-cancel">Zrušit</button><button type="button" id="creature-edit-window">Otevřít v novém okně</button></div>
       </form>
+      </div>
     </div>
   </section>
 
@@ -905,7 +909,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.12</p>
+      <p class="app-version">Verze 0.12.13</p>
       </div>
     </div>
   </section>
@@ -980,7 +984,7 @@
 
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
-    import { initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.12";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.13";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -994,7 +998,7 @@
     const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
       bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID,
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.12";
+    const APP_VERSION = "0.12.13";
     const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
@@ -1352,11 +1356,18 @@
         OBR.viewport.getHeight()
       ]);
       const width = Math.min(mode === "bestiary" ? 520 : 360, Math.max(1, viewportWidth - 32));
-      const preferredHeight = { settings: 380, bestiary: 560 }[mode] ?? 260;
-      const height = Math.min(preferredHeight, Math.max(1, viewportHeight - 32));
+      const preferredHeight = { settings: 380, bestiary: 320 }[mode] ?? 260;
+      const initialHeight = mode === "bestiary"
+        ? bestiaryWindowHeight(viewportHeight, 0, preferredHeight)
+        : Math.min(preferredHeight, Math.max(1, viewportHeight - 32));
+      const top = mode === "bestiary"
+        ? Math.max(0, Math.floor((viewportHeight - bestiaryWindowHeight(viewportHeight, 0, viewportHeight)) / 2))
+        : (viewportHeight - initialHeight) / 2;
+      const height = mode === "bestiary"
+        ? bestiaryWindowHeight(viewportHeight, top, initialHeight) : initialHeight;
       const instance = mode === "bestiary" && draft.creature ? crypto.randomUUID() : null;
       await OBR.popover.open(panelWindowOptions(
-        mode, width, height, (viewportWidth - width) / 2, (viewportHeight - height) / 2,
+        mode, width, height, (viewportWidth - width) / 2, top,
         mode === "bestiary" ? { ...draft, expandedHeight: height, ...(instance ? { instance } : {}) } : draft,
         instance ? BESTIARY_WINDOW_PREFIX + instance : PANEL_IDS[mode]
       ));
@@ -1386,12 +1397,18 @@
           const origin = urlParams.get("originY");
           const previousTop = anchorTop - (origin === "BOTTOM" ? height : origin === "CENTER" ? height / 2 : 0);
           const left = Math.max(0, Math.min(previousLeft + dx, viewWidth - width));
-          const top = Math.max(0, Math.min(previousTop + dy, viewHeight - height));
+          const bestiary = mode === "bestiary";
+          const minimumHeight = bestiary ? bestiaryWindowHeight(viewHeight, 0, 0) : height;
+          const top = Math.max(0, Math.min(previousTop + dy, viewHeight - minimumHeight - (bestiary ? 20 : 0)));
           if (left === previousLeft && top === previousTop) return;
           const draft = readDraft();
+          const nextHeight = bestiary ? Math.min(height, bestiaryWindowHeight(viewHeight, top, height)) : height;
+          const nextDraft = bestiary
+            ? { ...draft, expandedHeight: bestiaryWindowHeight(viewHeight, top, draft.expandedHeight) }
+            : draft;
           await OBR.broadcast.sendMessage(SPELL_MOVE_CHANNEL, {
             id,
-            next: panelWindowOptions(mode, width, height, left, top, draft, id),
+            next: panelWindowOptions(mode, width, nextHeight, left, top, nextDraft, id),
             previous: panelWindowOptions(mode, width, height, previousLeft, previousTop, draft, id)
           }, { destination: "LOCAL" });
         } catch (error) {
