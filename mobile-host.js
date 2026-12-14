@@ -1,4 +1,7 @@
-import { LOCAL_ROLL_CHANNEL, ROLL_CHANNEL, readMobileDraft, readMobileRoll } from "./mobile-protocol.js";
+import {
+  HOST_KEY_PATTERN, HOST_REPLACED, INVITE_PATTERN, INVITE_REVOKED, LOCAL_ROLL_CHANNEL, ROLL_CHANNEL,
+  readMobileDraft, readMobileRoll
+} from "./mobile-protocol.js";
 
 const CONTROL_CHANNEL = "com.custom.screenchat.mobileControl";
 const STATE_CHANNEL = "com.custom.screenchat.mobileState";
@@ -7,11 +10,38 @@ function mobileMessage({ id, sender, text, color, duration, deliveredAt, questio
   return { id, sender, text, color, duration, deliveredAt, question, replyTo };
 }
 
+function relayOrigin(value) {
+  try {
+    const url = new URL(value);
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if (url.protocol !== "https:" && !(local && url.protocol === "http:")) return;
+    if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) return;
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function initMobileHost(OBR, publishMessage, chatMessages, clearMessages) {
   const localConnectionId = await OBR.player.getConnectionId();
+  const profileKey = `com.custom.screenchat.mobileSession.${JSON.stringify([OBR.room.id, OBR.player.id])}`;
+  const loadProfile = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(profileKey));
+      if (typeof saved?.hostKey === "string" && HOST_KEY_PATTERN.test(saved.hostKey) && relayOrigin(saved.origin)) {
+        return saved;
+      }
+    } catch (error) {
+      console.error(error);
+    }
+  };
+  let profile = loadProfile();
+  let role = await OBR.player.getRole();
   let connection;
   let latestMetadata;
   let state = {};
+  let retryTimer;
+  let retryDelay = 1000;
   const forwardedRolls = new Set();
   const markRoll = (id) => {
     if (forwardedRolls.has(id)) return false;
@@ -32,11 +62,21 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
     state = next;
     OBR.broadcast.sendMessage(STATE_CHANNEL, state, { destination: "LOCAL" }).catch(console.error);
   };
-  const stop = (error) => {
+  const disconnect = (revoke = false) => {
+    clearTimeout(retryTimer);
     const socket = connection;
     connection = undefined;
+    if (revoke && socket?.readyState === WebSocket.OPEN && state.invite) {
+      socket.send(JSON.stringify({ type: "revoke" }));
+    }
     socket?.close();
-    report(error ? { error } : {});
+  };
+  const retry = (error) => {
+    disconnect();
+    if (!profile || role !== "GM") return;
+    report({ configured: true, origin: profile.origin, connecting: true, error });
+    retryTimer = setTimeout(connect, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 30000);
   };
   const sendMessages = (metadata) => {
     latestMetadata = metadata;
@@ -45,40 +85,76 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
     connection.send(JSON.stringify({ type: "messages", messages }));
   };
   OBR.room.onMetadataChange(sendMessages);
-  OBR.player.onChange(({ role }) => {
-    if (role !== "GM" && connection) stop();
+  OBR.player.onChange((player) => {
+    if (role === player.role) return;
+    role = player.role;
+    if (role === "GM") {
+      connect();
+    } else {
+      disconnect();
+      report({});
+    }
   });
 
-  OBR.broadcast.onMessage(CONTROL_CHANNEL, async ({ data, connectionId }) => {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== profileKey && event.key !== null) return;
+    const saved = loadProfile();
+    if (profile?.hostKey === saved?.hostKey) return;
+    disconnect(!saved);
+    profile = saved;
+    report(saved && role === "GM" ? { configured: true, origin: saved.origin } : {});
+  });
+
+  OBR.broadcast.onMessage(CONTROL_CHANNEL, ({ data, connectionId }) => {
     if (connectionId !== localConnectionId) return;
+    if (role !== "GM") return;
     if (data?.type === "status") return report();
-    if (data?.type === "stop") return stop();
-    if (data?.type !== "start" || connection) return;
-    const role = await OBR.player.getRole();
-    if (role !== "GM" || connection) return;
-
-    let base;
-    try {
-      base = new URL(data.address);
-      const local = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
-      if (base.protocol !== "https:" && !(local && base.protocol === "http:")) throw new Error();
-      if (base.username || base.password || base.pathname !== "/" || base.search || base.hash) throw new Error();
-    } catch {
-      return report({ error: "Zadej základní HTTPS adresu serveru." });
+    if (data?.type === "stop") {
+      try {
+        localStorage.removeItem(profileKey);
+      } catch {
+        return report({ ...state, error: "Pozvánky se nepodařilo odebrat z prohlížeče." });
+      }
+      disconnect(true);
+      profile = undefined;
+      return report({});
     }
+    if (data?.type !== "start" || connection) return;
+    profile = loadProfile();
+    if (!profile) {
+      const origin = relayOrigin(data.address);
+      if (!origin) return report({ error: "Zadej základní HTTPS adresu serveru." });
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      const hostKey = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const next = { origin, hostKey };
+      try {
+        localStorage.setItem(profileKey, JSON.stringify(next));
+      } catch {
+        return report({ error: "Prohlížeč nedovolil uložit trvalé pozvánky." });
+      }
+      profile = next;
+    }
+    retryDelay = 1000;
+    connect();
+  });
 
+  function connect() {
+    clearTimeout(retryTimer);
+    if (!profile || role !== "GM" || connection) return;
+    const { origin, hostKey } = profile;
+    const base = new URL(origin);
     const address = new URL("/chat", base);
     address.protocol = base.protocol === "https:" ? "wss:" : "ws:";
     let socket;
     try {
       socket = new WebSocket(address);
     } catch {
-      return report({ error: "K serveru se nepodařilo připojit." });
+      return retry("K serveru se nepodařilo připojit. Zkouším znovu…");
     }
     connection = socket;
-    report({ connecting: true });
+    report({ configured: true, origin, connecting: true });
     const timeOut = () => {
-      if (connection === socket) stop("Server neodpověděl. Otevři jeho adresu v prohlížeči a zkus to znovu.");
+      if (connection === socket) retry("Server neodpověděl. Zkouším znovu…");
     };
     // A cold Render Web Service can take about a minute to accept connections.
     let timeout = setTimeout(timeOut, 90000);
@@ -86,30 +162,44 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
       if (connection !== socket) return;
       clearTimeout(timeout);
       timeout = setTimeout(timeOut, 8000);
-      socket.send(JSON.stringify({ type: "host" }));
+      socket.send(JSON.stringify({ type: "host", hostKey }));
     });
-    socket.addEventListener("close", () => {
+    socket.addEventListener("close", ({ code }) => {
       clearTimeout(timeout);
-      if (connection === socket) stop("Spojení se serverem skončilo.");
+      if (connection !== socket) return;
+      if (code === HOST_REPLACED || code === INVITE_REVOKED) {
+        disconnect();
+        const error = code === HOST_REPLACED ? "Připojení převzalo jiné okno Owlbearu."
+          : "Server tuto pozvánku zrušil. Odeber ji a vytvoř novou.";
+        report({ configured: true, origin, error });
+      } else {
+        retry("Spojení se serverem vypadlo. Připojuji znovu…");
+      }
     });
     socket.addEventListener("message", async ({ data: raw }) => {
       if (connection !== socket || typeof raw !== "string") return;
       let message;
       try { message = JSON.parse(raw); } catch { return; }
-      if (message?.type === "hosted" && /^[\w-]{24}$/.test(message.invite) && !state.invite) {
+      if (message?.type === "hosted" && !state.invite) {
+        const valid = [message.invite, message.gmInvite].every((value) =>
+          typeof value === "string" && value.startsWith("v1_") && INVITE_PATTERN.test(value));
+        if (!valid) {
+          disconnect();
+          return report({ configured: true, origin, error: "Nejdřív aktualizuj server pro trvalé pozvánky." });
+        }
         const invite = new URL("/", base);
         invite.hash = message.invite;
         const gmInvite = new URL("/", base);
-        const hasGMInvite = typeof message.gmInvite === "string" && /^[\w-]{24}$/.test(message.gmInvite);
-        if (hasGMInvite) gmInvite.hash = message.gmInvite;
+        gmInvite.hash = message.gmInvite;
         try {
           const initial = latestMetadata ?? await OBR.room.getMetadata();
           if (connection !== socket) return;
           clearTimeout(timeout);
-          report({ invite: invite.href, gmInvite: hasGMInvite ? gmInvite.href : undefined });
+          retryDelay = 1000;
+          report({ configured: true, origin, invite: invite.href, gmInvite: gmInvite.href });
           sendMessages(latestMetadata ?? initial);
         } catch {
-          if (connection === socket) stop("Zprávy z Owlbearu se nepodařilo načíst.");
+          if (connection === socket) retry("Zprávy z Owlbearu se nepodařilo načíst. Zkouším znovu…");
         }
       } else if (["send", "roll", "clear"].includes(message?.type) && state.invite) {
         const { id, participantId, nickname } = message;
@@ -147,7 +237,9 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
         }
       }
     });
-  });
+  }
+
+  connect();
 }
 
 export async function initMobileControls(OBR, readStorage) {
@@ -176,9 +268,11 @@ export async function initMobileControls(OBR, readStorage) {
   OBR.broadcast.onMessage(STATE_CHANNEL, ({ data, connectionId }) => {
     if (connectionId !== localConnectionId) return;
     const active = Boolean(data.connecting || data.invite);
-    address.disabled = active;
+    if (data.origin) address.value = data.origin;
+    address.disabled = Boolean(data.configured);
     start.disabled = active;
-    stop.hidden = !active;
+    start.textContent = data.configured ? "Připojit znovu" : "Vytvořit pozvánky";
+    stop.hidden = !data.configured;
     invite.value = data.invite ?? "";
     invite.hidden = !data.invite;
     copy.hidden = !data.invite;

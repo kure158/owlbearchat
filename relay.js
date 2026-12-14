@@ -1,8 +1,11 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { WebSocket, WebSocketServer } from "ws";
-import { readMobileDraft, readMobileRoll } from "./mobile-protocol.js";
+import {
+  HOST_KEY_PATTERN, HOST_REPLACED, HOST_UNAVAILABLE, INVITE_PATTERN, INVITE_REVOKED,
+  readMobileDraft, readMobileRoll
+} from "./mobile-protocol.js";
 
 const html = "text/html; charset=utf-8";
 const javascript = "text/javascript; charset=utf-8";
@@ -50,8 +53,13 @@ const server = createServer(async (request, response) => {
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 24 * 1024 });
 const rooms = new Map();
 const gmInvites = new Map();
+const revoked = new Set();
 const pending = new Map();
 const token = () => randomBytes(18).toString("base64url");
+const inviteFor = (key, role) => {
+  const hash = createHmac("sha256", Buffer.from(key, "hex")).update(`owlbear-chat/invite/v1/${role}`);
+  return `v1_${hash.digest("base64url").slice(0, 24)}`;
+};
 const send = (socket, data) => {
   if (socket.readyState !== WebSocket.OPEN) return;
   if (socket.bufferedAmount > 128 * 1024) {
@@ -85,9 +93,12 @@ sockets.on("connection", (socket) => {
     for (const id of inFlight.values()) pending.get(id)?.finish(false);
     if (!room) return;
     if (room.host === socket) {
-      rooms.delete(room.invite);
-      gmInvites.delete(room.gmInvite);
-      for (const guest of room.guests) guest.close(4001);
+      if (rooms.get(room.invite) === room) {
+        rooms.delete(room.invite);
+        gmInvites.delete(room.gmInvite);
+      }
+      const code = room.persistent && !room.revoked ? HOST_UNAVAILABLE : INVITE_REVOKED;
+      for (const guest of room.guests) guest.close(code);
       for (const request of pending.values()) {
         if (request.room === room) request.finish(false);
       }
@@ -104,22 +115,32 @@ sockets.on("connection", (socket) => {
 
     if (!room) {
       clearTimeout(handshake);
-      if (data.type === "host" && rooms.size < 30) {
-        const invite = token();
-        const gmInvite = token();
-        room = { invite, gmInvite, host: socket, guests: new Set(), messages: [] };
+      if (data.type === "host") {
+        const persistent = typeof data.hostKey === "string" && HOST_KEY_PATTERN.test(data.hostKey);
+        if (data.hostKey !== undefined && !persistent) return socket.close(1008);
+        const invite = persistent ? inviteFor(data.hostKey, "player") : token();
+        const gmInvite = persistent ? inviteFor(data.hostKey, "gm") : token();
+        if (revoked.has(invite)) return socket.close(INVITE_REVOKED);
+        const previous = rooms.get(invite);
+        if (!previous && rooms.size >= 30) return socket.close(1013);
+        room = { invite, gmInvite, persistent, host: socket, guests: new Set(), messages: [] };
         rooms.set(invite, room);
         gmInvites.set(gmInvite, room);
+        previous?.host.close(HOST_REPLACED);
         send(socket, { type: "hosted", invite, gmInvite });
         return;
       }
-      if (data.type !== "join" || typeof data.invite !== "string" ||
+      if (data.type !== "join" || typeof data.invite !== "string" || !INVITE_PATTERN.test(data.invite) ||
           typeof data.nickname !== "string") return socket.close(1008);
       const gmRoom = gmInvites.get(data.invite);
       const target = gmRoom ?? rooms.get(data.invite);
       nickname = data.nickname.trim();
-      if (!target || target.host.readyState !== WebSocket.OPEN) return socket.close(4001);
-      if (!nickname || nickname.length > 40 || target.guests.size >= 25) return socket.close(1008);
+      if (!nickname || nickname.length > 40) return socket.close(1008);
+      if (revoked.has(data.invite)) return socket.close(INVITE_REVOKED);
+      if (!target || target.host.readyState !== WebSocket.OPEN || (target.persistent && !target.ready)) {
+        return socket.close(data.invite.startsWith("v1_") ? HOST_UNAVAILABLE : INVITE_REVOKED);
+      }
+      if (target.guests.size >= 25) return socket.close(1008);
       participantId = token();
       isGM = Boolean(gmRoom);
       room = target;
@@ -130,8 +151,16 @@ sockets.on("connection", (socket) => {
     }
 
     if (room.host === socket) {
-      if (data.type === "messages" && Array.isArray(data.messages)) {
+      if (rooms.get(room.invite) !== room) return;
+      if (data.type === "revoke") {
+        room.revoked = true;
+        revoked.add(room.invite);
+        revoked.add(room.gmInvite);
+        while (revoked.size > 1000) revoked.delete(revoked.values().next().value);
+        socket.close(INVITE_REVOKED);
+      } else if (data.type === "messages" && Array.isArray(data.messages)) {
         room.messages = data.messages;
+        room.ready = true;
         for (const guest of room.guests) send(guest, { type: "messages", messages: room.messages });
       } else if (data.type === "result") {
         const request = pending.get(data.id);

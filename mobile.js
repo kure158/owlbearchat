@@ -1,4 +1,4 @@
-import { ROLL_CHANNEL } from "./mobile-protocol.js";
+import { HOST_UNAVAILABLE, INVITE_PATTERN, INVITE_REVOKED, ROLL_CHANNEL } from "./mobile-protocol.js";
 
 export function mobileClient(metadataKey) {
   const invite = location.hash.slice(1);
@@ -46,8 +46,8 @@ export function mobileClient(metadataKey) {
     });
   };
 
-  function connect() {
-    setStatus("Připojuji…");
+  function connect(waiting = false) {
+    if (!waiting) setStatus("Připojuji…");
     connectButton.disabled = true;
     const connection = new WebSocket(endpoint);
     socket = connection;
@@ -88,12 +88,14 @@ export function mobileClient(metadataKey) {
       joined = false;
       connectButton.disabled = false;
       for (const finish of requests.values()) finish(new Error("Spojení bylo přerušeno."));
-      if (code === 4001) {
+      if (code === INVITE_REVOKED) {
         form.hidden = true;
         setStatus("Pozvánka už neplatí. Požádej GM o nový odkaz.");
-      } else if (initialized && code !== 1008) {
-        setStatus("Spojení vypadlo. Připojuji znovu…");
-        setTimeout(connect, retryDelay);
+      } else if (code !== 1008 && (initialized || invite.startsWith("v1_"))) {
+        form.hidden = true;
+        const hostUnavailable = code === HOST_UNAVAILABLE;
+        setStatus(hostUnavailable ? "Čekám, až se GM připojí v Owlbearu…" : "Spojení vypadlo. Připojuji znovu…");
+        setTimeout(() => connect(hostUnavailable), retryDelay);
         retryDelay = Math.min(retryDelay * 2, 15000);
       } else {
         form.hidden = false;
@@ -103,7 +105,7 @@ export function mobileClient(metadataKey) {
   }
 
   panel.hidden = true;
-  form.hidden = !/^[\w-]{24}$/.test(invite);
+  form.hidden = !INVITE_PATTERN.test(invite);
   setStatus(form.hidden ? "Otevři pozvánku od GM." : "Připoj se pod jménem, které uvidí ostatní.");
   try { nicknameInput.value = localStorage.getItem("screenchat.mobileNickname") ?? ""; } catch {}
   form.addEventListener("submit", (event) => {

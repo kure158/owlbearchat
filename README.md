@@ -31,21 +31,26 @@ iniciativu a tlačítko pro skrytí všech zpráv z mapy.
    načítá `manifest.json`. Pokud je to GitHub Pages ze stejné větve, stačí počkat
    na dokončení publikace Pages. Potom znovu načti místnost Owlbearu.
 5. Jako GM otevři **Screen Chat → Mobilní chat**. Do pole **Adresa serveru**
-   vlož základní HTTPS adresu z Renderu a klikni na **Vytvořit pozvánku**.
+   vlož základní HTTPS adresu z Renderu a klikni na **Vytvořit pozvánky**.
    Zkopíruj vygenerovaný odkaz, otevři ho na telefonu a vyzkoušej zprávu
    a hod kostkou v obou směrech. Hráčům pošli hráčský odkaz. Odkaz pro GM
    umožňuje moderovat mapu, proto ho používej jen pro připojení GM.
 
 Bezplatný Render službu po 15 minutách bez příchozího provozu uspí. Před hrou
-můžeš službu probudit otevřením její veřejné HTTPS adresy. Pokud se server uspí
-nebo restartuje během hry, vytvoř po opětovném spuštění novou pozvánku.
+můžeš službu probudit otevřením její veřejné HTTPS adresy.
 [Omezení bezplatného Renderu](https://render.com/docs/free#spinning-down-on-idle)
 
-Spojení udržuje rozšíření na pozadí, takže GM může panel chatu zavřít. Pozvánka
-přestane fungovat po odpojení GM od serveru, případně po kliknutí na **Ukončit
-spojení**. Každý, kdo odkaz dostane, může číst a přispívat. Při prvním připojení
-mobil uvidí zprávy, které jsou právě aktivní v Owlbearu. Další zprávy zůstávají
-ve stránce do jejího zavření nebo obnovení.
+Pozvánky jsou trvalé pro danou místnost a prohlížeč GM. Přístupový klíč je
+uložený v prohlížeči GM. Když GM ve stejném prohlížeči obnoví nebo znovu otevře
+místnost, rozšíření automaticky obnoví stejné pozvánky. Stejné odkazy přežijí
+i uspání nebo restart Renderu. Mobilní stránka se sama znovu připojí, jakmile
+se GM vrátí. Mezitím zůstává dříve načtený chat na mobilu k přečtení.
+
+Spojení udržuje rozšíření na pozadí, takže GM může panel chatu zavřít. Tlačítko
+**Zrušit pozvánky** ukončí spojení a odstraní klíč z prohlížeče GM. Nový
+prohlížeč nebo smazání uložených dat má za následek vytvoření nových odkazů.
+Dříve vydanou krátkodobou pozvánku nahraď po aktualizaci novou. Každý, kdo
+dostane hráčský odkaz, může číst a přispívat.
 
 ### Místní zkouška
 

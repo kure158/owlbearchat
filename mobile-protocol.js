@@ -3,6 +3,11 @@ export const MOBILE_TEXT_LIMIT = 500;
 export const ROLL_CHANNEL = "com.custom.screenchat.diceRoll";
 export const LOCAL_ROLL_CHANNEL = "com.custom.screenchat.localDiceRoll";
 export const LAYOUT_CHANNEL = "com.custom.screenchat.layoutChanged";
+export const INVITE_PATTERN = /^(?:v1_)?[\w-]{24}$/;
+export const HOST_KEY_PATTERN = /^[0-9a-f]{64}$/;
+export const INVITE_REVOKED = 4001;
+export const HOST_UNAVAILABLE = 4002;
+export const HOST_REPLACED = 4003;
 
 export function readMobileDraft(value) {
   if (typeof value?.text !== "string" || !MESSAGE_DURATIONS.includes(value.duration) ||
