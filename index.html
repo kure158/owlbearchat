@@ -98,6 +98,8 @@
     }
     #dice-history li, #initiative-results-list li { padding: 3px 4px; border-radius: 4px; }
     .dice-total { color: #dec9f6; }
+    .dice-detail { font-size: 0.9em; }
+    #dice-latest .dice-detail { font-size: 0.67em; }
     #dice-latest:not([hidden]) { display: block; padding: 6px; background: var(--surface); border-radius: 6px; font-size: 150%; }
     #dice-animation:not([hidden]) { display: flex; justify-content: center; gap: 12px; min-height: 48px; margin: 4px 0; }
     .pixel-die {
@@ -125,6 +127,7 @@
     }
     @media (prefers-reduced-motion: reduce) { .pixel-die.rolling { animation: none; } }
     .dice-history-heading { justify-content: space-between; }
+    .preset-type-row { margin-top: 5px; }
     #dice-quick-presets { padding: 0 0 0 20px; }
     #dice-status { min-height: 1.15em; margin: 5px 0; }
     #dice-results { height: 100%; overflow-y: auto; scrollbar-width: none; }
@@ -297,6 +300,18 @@
     #settings-ui::-webkit-scrollbar { display: none; }
     .settings-heading { justify-content: space-between; cursor: grab; touch-action: none; user-select: none; }
     .settings-heading h1 { font-size: 0.95rem; margin: 0; }
+    #apply-layout-btn[data-dirty="true"] { color: var(--danger); border-color: var(--danger); }
+    .save-icon {
+      width: 15px;
+      height: 15px;
+      background: currentColor;
+      mask: url("icons/save.svg") center / contain no-repeat;
+    }
+
+    #doom-ui:not([hidden]) { display: flex; flex-direction: column; height: 100%; }
+    #doom-ui header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; }
+    #doom-ui header a { margin-left: auto; color: var(--accent); font-size: 0.76rem; }
+    #doom-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #000; }
 
     .settings-grid {
       display: grid;
@@ -569,10 +584,8 @@
           <label>Bonus <input id="dice-bonus" type="number" step="1" value="0" /></label>
           <button type="button" id="dice-adv" aria-pressed="false" title="Výhoda: vyšší ze dvou d20">ADV</button>
           <button type="button" id="dice-dis" aria-pressed="false" title="Nevýhoda: nižší ze dvou d20">DIS</button>
-        </div>
-        <div class="dice-controls">
           <button type="button" class="icon-button" id="dice-roll" title="Hodit" aria-label="Hodit"><img src="icons/dice-6.svg" alt="" /></button>
-          <button type="button" class="icon-button danger-btn" id="dice-reset" title="Vymazat výběr" aria-label="Vymazat výběr"><span class="trash-icon" aria-hidden="true"></span></button>
+          <button type="button" class="icon-button" id="dice-reset" title="Vymazat výběr" aria-label="Vymazat výběr"><img src="icons/eraser.svg" alt="" /></button>
         </div>
       </fieldset>
       <fieldset>
@@ -580,7 +593,7 @@
         <div class="dice-controls">
           <label>Bonus <input id="initiative-bonus" type="number" step="1" value="0" /></label>
           <span id="initiative-count-row" hidden><label>Počet <input id="initiative-count" type="number" min="1" max="50" step="1" value="1" /></label></span>
-          <button type="button" id="initiative-roll">Hodit iniciativu</button>
+          <button type="button" class="icon-button" id="initiative-roll" title="Hodit iniciativu" aria-label="Hodit iniciativu"><img src="icons/dice-6.svg" alt="" /></button>
         </div>
       </fieldset>
       <details>
@@ -588,7 +601,7 @@
         <form id="dice-preset-form">
           <div class="field"><label for="preset-name">Název</label><input id="preset-name" required maxlength="60" placeholder="Útok mečem" /></div>
           <div class="field"><label for="preset-formula">Výraz</label><input id="preset-formula" required maxlength="200" placeholder="2d10+5+2" /></div>
-          <div class="dice-controls">
+          <div class="dice-controls preset-type-row">
             <label>Typ <select id="preset-type"><option value="roll">Hod</option><option value="attack">Útok</option></select></label>
             <button type="submit">Uložit</button>
           </div>
@@ -598,7 +611,7 @@
       <p id="dice-status" role="status"></p>
       <section>
         <div class="row dice-history-heading">
-          <button type="button" id="dice-history-toggle" aria-expanded="true" aria-controls="dice-history">▾ Moje hody</button>
+          <button type="button" class="icon-button" id="dice-history-toggle" aria-expanded="true" aria-controls="dice-history" title="Moje hody" aria-label="Moje hody"><img src="icons/rotate-ccw-clock.svg" alt="" /></button>
           <button type="button" class="icon-button danger-btn" id="clear-dice-history" title="Smazat historii hodů" aria-label="Smazat historii hodů"><span class="trash-icon" aria-hidden="true"></span></button>
         </div>
         <ol id="dice-history"></ol>
@@ -653,11 +666,20 @@
         </div>
       </div>
       <div class="row" style="margin-top: 8px;">
-        <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><img src="icons/save.svg" alt="" /></button>
+        <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.11.7</p>
+      <p class="app-version">Verze 0.11.8</p>
     </div>
+  </section>
+
+  <section id="doom-ui" aria-label="DOOM" hidden>
+    <header>
+      <strong>DOOM</strong>
+      <a href="https://archive.org/embed/msdos_DOOM_1993" target="_blank" rel="noopener noreferrer">Otevřít samostatně</a>
+      <button type="button" id="doom-close-btn" aria-label="Zavřít DOOM">×</button>
+    </header>
+    <iframe id="doom-frame" title="DOOM v Internet Archive" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allowfullscreen></iframe>
   </section>
 
   <!-- =========================================
@@ -698,6 +720,8 @@
     const OVERLAY_ERROR_CHANNEL = "com.custom.screenchat.overlayError";
     const OVERLAY_ID = "com.custom.screenchat.feed";
     const SETTINGS_ID = "com.custom.screenchat.settings";
+    const DOOM_ID = "com.custom.screenchat.doom";
+    const DOOM_EMBED_URL = "https://archive.org/embed/msdos_DOOM_1993";
     const LAYOUT_KEY = "obr_screenchat_layout_v3";
     const BACKUP_FORMAT = "owlbear-screen-chat";
     const BACKUP_VERSION = 1;
@@ -729,6 +753,11 @@
       document.getElementById("popover-ui").style.display = "none";
       document.getElementById("settings-ui").hidden = false;
     }
+    if (mode === "doom") {
+      document.getElementById("popover-ui").style.display = "none";
+      document.getElementById("doom-ui").hidden = false;
+      document.getElementById("doom-frame").src = DOOM_EMBED_URL;
+    }
     if (mode === "initiative" || mode === "dice-toast") {
       document.documentElement.classList.add("dice-window");
       document.getElementById("popover-ui").style.display = "none";
@@ -742,6 +771,10 @@
         initBackground().catch(console.error);
       } else if (mode === "settings") {
         initSettings();
+      } else if (mode === "doom") {
+        document.getElementById("doom-close-btn").addEventListener("click", () => {
+          OBR.popover.close(DOOM_ID).catch(console.error);
+        });
       } else if (mode === "initiative") {
         initDiceWindow(OBR, mode, urlParams);
       } else if (mode === "dice-toast") {
@@ -1160,6 +1193,28 @@
       spellWindowOffset = (spellWindowOffset + 1) % 5;
     }
 
+    async function openDoom() {
+      const [viewportWidth, viewportHeight] = await Promise.all([
+        OBR.viewport.getWidth(),
+        OBR.viewport.getHeight()
+      ]);
+      const width = Math.min(780, Math.max(1, viewportWidth - 32));
+      const height = Math.min(560, Math.max(1, viewportHeight - 32));
+      const url = new URL(window.location.href);
+      url.search = "?mode=doom";
+      await OBR.popover.open({
+        id: DOOM_ID,
+        url: url.href,
+        width,
+        height,
+        anchorReference: "POSITION",
+        anchorPosition: { left: (viewportWidth - width) / 2, top: (viewportHeight - height) / 2 },
+        transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
+        hidePaper: true,
+        disableClickAway: true
+      });
+    }
+
     function initSettings() {
       const status = document.getElementById("settings-status");
       const showStatus = (message) => {
@@ -1174,12 +1229,13 @@
           `${key}-${Object.hasOwn(DIMENSION_LIMITS, key) ? "range" : "select"}`
         )]));
 
-      const savedLayout = normalizeLayout({
-        ...readStorage(LAYOUT_KEY, DEFAULT_LAYOUT),
+      let savedLayout = normalizeLayout(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT));
+      const initialLayout = normalizeLayout({
+        ...savedLayout,
         ...Object.fromEntries(urlParams)
       });
       for (const [key, select] of Object.entries(settings)) {
-        select.value = String(savedLayout[key]);
+        select.value = String(initialLayout[key]);
       }
       for (const key of Object.keys(DIMENSION_LIMITS)) {
         const output = document.getElementById(`${key}-value`);
@@ -1189,6 +1245,20 @@
       }
       const readSettings = () => Object.fromEntries(Object.entries(settings)
         .map(([key, select]) => [key, select.value]));
+      const saveButton = document.getElementById("apply-layout-btn");
+      const updateSaveButton = () => {
+        const layout = normalizeLayout(readSettings());
+        const dirty = Object.keys(DEFAULT_LAYOUT).some((key) => layout[key] !== savedLayout[key]);
+        const label = dirty ? "Uložit neuložené změny vzhledu" : "Uložit vzhled";
+        saveButton.dataset.dirty = String(dirty);
+        saveButton.title = label;
+        saveButton.setAttribute("aria-label", label);
+      };
+      for (const control of Object.values(settings)) {
+        control.addEventListener("input", updateSaveButton);
+        control.addEventListener("change", updateSaveButton);
+      }
+      updateSaveButton();
       const heading = document.querySelector(".settings-heading");
       let drag;
       heading.addEventListener("pointerdown", (event) => {
@@ -1223,11 +1293,13 @@
           showStatus("Nastavení se nepodařilo přesunout.");
         }
       });
-      document.getElementById("apply-layout-btn").addEventListener("click", async () => {
+      saveButton.addEventListener("click", async () => {
         const layout = normalizeLayout(readSettings());
         try {
           localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
           await OBR.broadcast.sendMessage(LAYOUT_CHANNEL, layout, { destination: "LOCAL" });
+          savedLayout = layout;
+          updateSaveButton();
           showStatus("Vzhled uložen.");
         } catch (error) {
           console.error(error);
@@ -1286,6 +1358,7 @@
             }
             throw error;
           }
+          savedLayout = layout;
           for (const [key, control] of Object.entries(settings)) {
             control.value = String(layout[key]);
             control.dispatchEvent(new Event("input"));
@@ -1535,9 +1608,10 @@
         const messageText = draft.text.trim();
         if (sending || !messageText) return;
         const spellCommand = fromInput && /^\/s(?:\s+(.*))?$/is.exec(messageText);
-        if (spellCommand) {
-          const query = (spellCommand[1] ?? "").trim().replace(/^"([^"]*)"$/, "$1").trim();
-          if (!query) {
+        const doomCommand = fromInput && messageText.toLowerCase() === "/doom";
+        if (spellCommand || doomCommand) {
+          const query = (spellCommand?.[1] ?? "").trim().replace(/^"([^"]*)"$/, "$1").trim();
+          if (spellCommand && !query) {
             showStatus("Napiš název kouzla, například /s firebolt.");
             return;
           }
@@ -1545,11 +1619,13 @@
           sendButton.disabled = true;
           showStatus("");
           try {
-            await openSpellLookup(query);
+            if (doomCommand) await openDoom();
+            else await openSpellLookup(query);
             if (input.value === draft.text) clearInput();
           } catch (error) {
             console.error(error);
-            showStatus("Okno pro vyhledání kouzla se nepodařilo otevřít.");
+            showStatus(doomCommand ? "Okno DOOM se nepodařilo otevřít."
+              : "Okno pro vyhledání kouzla se nepodařilo otevřít.");
           } finally {
             sending = false;
             sendButton.disabled = false;

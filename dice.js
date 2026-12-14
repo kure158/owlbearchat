@@ -107,10 +107,13 @@ async function animateDice(container, { values, keptIndex, sides }) {
 }
 
 function renderResult(node, { label, detail, total }) {
+  const explanation = document.createElement("span");
+  explanation.className = "dice-detail";
+  explanation.textContent = `${label} = ${detail} = `;
   const sum = document.createElement("strong");
   sum.className = "dice-total";
   sum.textContent = total;
-  node.replaceChildren(`${label} = ${detail} = `, sum);
+  node.replaceChildren(explanation, sum);
 }
 
 function resizeDicePanel(OBR) {
@@ -202,7 +205,7 @@ export function initDice(OBR) {
     const toggle = get("dice-history-toggle");
     list.hidden = !list.hidden;
     toggle.setAttribute("aria-expanded", String(!list.hidden));
-    toggle.textContent = list.hidden ? "▸ Moje hody" : "▾ Moje hody";
+    toggle.title = list.hidden ? "Rozbalit moje hody" : "Sbalit moje hody";
   });
   get("clear-dice-history").addEventListener("click", () => {
     try {
