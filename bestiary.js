@@ -15,7 +15,6 @@ const EDITABLE_FACTS = [
   "Smysly", "Jazyky", "Bonus zdatnosti", "Bonus iniciativy", "Výbava", "Zdroj"
 ];
 const CREATE_FACTS = EDITABLE_FACTS.filter((label) => !["AC", "HP", "Rychlost"].includes(label));
-const EDIT_DRAFT_PREFIX = "com.custom.screenchat.bestiary.editDraft.";
 const get = (id) => document.getElementById(id);
 const normalize = (text) => text.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
 const signed = (number) => number < 0 ? String(number) : `+${number}`;
@@ -683,6 +682,7 @@ export async function initTokenMenus(OBR, openPicker) {
         await OBR.notification.show("Vyber jeden token.");
         return;
       }
+      await OBR.player.deselect().catch(console.error);
       await openPicker(items[0].id);
     })
   ]);
@@ -734,8 +734,103 @@ export function creatureRoll(formula, extraBonus, mode, random = crypto) {
   return rollDice(parsed, mode, random);
 }
 
-export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, openEditor }) {
+function saveEditedCreature(key, original, updated) {
+  const library = readLibrary(key);
+  const index = library.findIndex(({ id }) => id === original.id);
+  if (index < 0) throw new Error("Příšera už v bestiáři není.");
+  if (JSON.stringify(library[index]) !== JSON.stringify(original)) {
+    throw new Error("Příšera byla změněna v jiném okně. Otevři úpravy znovu.");
+  }
+  if (updated?.id !== original.id || !Array.isArray(updated.facts) || !Array.isArray(updated.rolls) ||
+    !Array.isArray(updated.sections) || typeof updated.name !== "string" || !updated.name.trim()) {
+    throw new Error("Úpravy statblocku nejsou platné.");
+  }
+  if ((updated.hash || updated.almanacSlug) && JSON.stringify(updated) !== JSON.stringify(original)) updated.customized = true;
+  library[index] = updated;
+  localStorage.setItem(key, JSON.stringify(library));
+}
+
+const EDITOR_CHANNEL = "screenchat-bestiary-editor";
+
+function openBrowserEditor(params, initial, save, onSaved) {
+  const token = crypto.randomUUID();
+  const url = new URL(location.href);
+  url.search = new URLSearchParams({ mode: "bestiary", standalone: "1", edit: "1",
+    creature: params.get("creature"), session: token, v: params.get("v") ?? "" });
+  const popup = window.open(url.href, "_blank", "popup,width=700,height=790,resizable=yes,scrollbars=yes");
+  if (!popup) throw new Error("Prohlížeč zablokoval nové okno. Povol vyskakovací okna pro Owlbear.");
+  const notify = (data) => popup.postMessage({ channel: EDITOR_CHANNEL, token, ...data }, url.origin);
+  const receive = (event) => {
+    const data = event.data;
+    if (event.origin !== url.origin || event.source !== popup || data?.channel !== EDITOR_CHANNEL || data.token !== token) return;
+    if (data.type === "ready") notify({ type: "draft", initial });
+    if (data.type === "save") {
+      try {
+        save(data.updated);
+        notify({ type: "saved" });
+        onSaved(data.updated);
+      } catch (error) {
+        notify({ type: "error", message: error.message || "Změny se nepodařilo uložit." });
+      }
+    }
+  };
+  window.addEventListener("message", receive);
+  const checkClosed = setInterval(() => {
+    if (!popup.closed) return;
+    clearInterval(checkClosed);
+    window.removeEventListener("message", receive);
+  }, 1000);
+}
+
+export function initDetachedBestiaryEditor(params) {
+  const origin = location.origin;
+  const owner = window.opener;
+  const token = params.get("session");
+  const status = get("creature-status");
+  get("creature-title").textContent = "Úprava příšery";
+  if (!owner || !token) {
+    showStatus(status, "Editor otevři z karty příšery v Owlbearu.");
+    get("creature-close").addEventListener("click", () => window.close());
+    return;
+  }
+  let pending;
+  let started = false;
+  const send = (data) => owner.postMessage({ channel: EDITOR_CHANNEL, token, ...data }, origin);
+  showStatus(status, "Načítám rozepsanou kartu…");
+  const timeout = setTimeout(() => {
+    if (!started) showStatus(status, "Původní kartu se nepodařilo spojit s editorem.");
+  }, 5000);
+  window.addEventListener("message", (event) => {
+    const data = event.data;
+    if (event.origin !== origin || event.source !== owner || data?.channel !== EDITOR_CHANNEL || data.token !== token) return;
+    if (data.type === "draft" && !started) {
+      started = true;
+      clearTimeout(timeout);
+      const { initial } = data;
+      const OBR = { player: { id: "" }, popover: { async close() { window.close(); } } };
+      initBestiaryWindow(OBR, params, {
+        id: "standalone", bindDrag() {}, detached: initial,
+        persist: (_original, updated) => new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            pending = undefined;
+            reject(new Error("Původní karta nepotvrdila uložení."));
+          }, 5000);
+          pending = (error) => { clearTimeout(timer); error ? reject(new Error(error)) : resolve(); };
+          send({ type: "save", updated });
+        })
+      });
+    } else if (pending && ["saved", "error"].includes(data.type)) {
+      const settle = pending;
+      pending = undefined;
+      settle(data.type === "error" ? data.message : undefined);
+    }
+  });
+  send({ type: "ready" });
+}
+
+export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached, persist }) {
   const key = libraryKey(OBR.player.id);
+  const loadLibrary = () => detached ? [detached.base] : readLibrary(key);
   const status = get("creature-status");
   const title = get("creature-title");
   const content = get("bestiary-content");
@@ -748,7 +843,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, openEdit
   const editFields = get("creature-edit-fields");
   const source = get("creature-source");
   const resultOutput = get("creature-result");
-  const announce = createDiceAnnouncer(OBR, mobile);
+  const announce = detached ? async () => {} : createDiceAnnouncer(OBR, mobile);
   const query = params.get("query");
   const savedId = params.get("creature");
   let criticalMarker;
@@ -780,6 +875,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, openEdit
     toggle.setAttribute("aria-label", collapsed ? "Rozbalit kartu" : "Sbalit kartu");
     toggle.title = toggle.getAttribute("aria-label");
   };
+  toggle.hidden = Boolean(detached);
   setCollapsed(params.get("collapsed") === "1");
   toggle.addEventListener("click", async () => {
     const collapsed = !content.hidden;
@@ -809,13 +905,17 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, openEdit
     if (!creature) return;
     try {
       const parsed = parseDiceFormula(formula);
+      const critical = Boolean(actionMarker && criticalMarker);
+      if (critical) {
+        parsed.dice = new Map([...parsed.dice].map(([sides, count]) => [sides, count * 2]));
+      }
       const result = rollDice(parsed, mode);
       if (actionMarker) {
         if (criticalMarker) {
           criticalMarker.hidden = true;
           criticalMarker = undefined;
-          result.total += result.total - parsed.bonus;
-          result.detail += " · kostky ×2";
+          const dice = [...parsed.dice].map(([sides, count]) => `${count}d${sides}`).join("+");
+          result.detail = `${dice}${parsed.bonus ? signed(parsed.bonus) : ""} · ${result.detail}`;
         }
         if (parsed.dice.size === 1 && parsed.dice.get(20) === 1 && result.groups[0].values[0] === 20) {
           actionMarker.hidden = false;
@@ -937,7 +1037,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, openEdit
     if (!special.childElementCount) special.textContent = "Bez zvláštních vlastností.";
     source.hidden = !next.hash;
     if (next.hash) source.href = `${BESTIARY_URL}#${next.hash}`;
-    add.disabled = readLibrary(key).some((entry) => sameOriginal(entry, next));
+    add.disabled = loadLibrary().some((entry) => sameOriginal(entry, next));
     card.hidden = false;
     edit.hidden = !savedId;
     if (!content.hidden && scroll) content.scrollTop = scroll;
@@ -951,7 +1051,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, openEdit
   };
   edit.addEventListener("click", () => {
     if (!savedId || !creature) return;
-    edited = readLibrary(key).find(({ id }) => id === savedId);
+    edited = loadLibrary().find(({ id }) => id === savedId);
     if (!edited) return report("Příšera už v bestiáři není.");
     editFields.replaceChildren();
     const field = (parent, label, value, multiline = false) => {
@@ -1059,40 +1159,35 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, openEdit
     report("");
   });
   const editorWindowButton = get("creature-edit-window");
-  editorWindowButton.hidden = !openEditor || params.get("edit") === "1";
-  editorWindowButton.addEventListener("click", async () => {
-    if (!edited || !openEditor) return;
-    const draftId = crypto.randomUUID();
-    const key = EDIT_DRAFT_PREFIX + draftId;
+  editorWindowButton.hidden = Boolean(detached);
+  editorWindowButton.addEventListener("click", () => {
+    if (!edited || detached) return;
+    const original = edited;
     try {
-      localStorage.setItem(key, JSON.stringify({
-        creatureId: savedId, base: edited,
+      openBrowserEditor(params, {
+        base: original,
         values: [...editFields.querySelectorAll("input,textarea")].map((input) => input.value)
-      }));
-      await openEditor({ creature: savedId, edit: "1", draft: draftId });
+      }, (updated) => saveEditedCreature(key, original, updated), (updated) => {
+        if (!edited) render(updated);
+      });
       closeEditor();
       report("");
     } catch (error) {
-      try { localStorage.removeItem(key); } catch { /* Storage may be disabled. */ }
       console.error(error);
-      report("Editor se nepodařilo otevřít v novém okně.");
+      report(error.message || "Editor se nepodařilo otevřít v novém okně.");
     }
   });
-  editor.addEventListener("submit", (event) => {
+  editor.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!edited || !readDraft) return;
+    const submit = editor.querySelector('[type="submit"]');
+    if (submit.disabled) return;
+    submit.disabled = true;
     try {
       const updated = readDraft();
-      const library = readLibrary(key);
-      const index = library.findIndex(({ id }) => id === updated.id);
-      if (index < 0) throw new Error("Příšera už v bestiáři není.");
-      if (JSON.stringify(library[index]) !== JSON.stringify(edited)) {
-        throw new Error("Příšera byla změněna v jiném okně. Otevři úpravy znovu.");
-      }
-      if ((updated.hash || updated.almanacSlug) && JSON.stringify(updated) !== JSON.stringify(edited)) updated.customized = true;
-      library[index] = updated;
-      localStorage.setItem(key, JSON.stringify(library));
-      if (params.get("edit") === "1") {
+      if (persist) await persist(edited, updated);
+      else saveEditedCreature(key, edited, updated);
+      if (detached) {
         OBR.popover.close(id).catch(console.error);
         return;
       }
@@ -1101,7 +1196,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, openEdit
       report("Změny příšery jsou uložené.");
     } catch (error) {
       report(error.message || "Změny se nepodařilo uložit.");
-    }
+    } finally { submit.disabled = false; }
   });
 
   add.hidden = Boolean(savedId);
@@ -1117,32 +1212,19 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, openEdit
     }
   });
   if (savedId) {
-    const saved = readLibrary(key).find(({ id }) => id === savedId);
+    const saved = loadLibrary().find(({ id }) => id === savedId);
     if (saved) {
       render(saved);
-      if (params.get("edit") === "1") {
+      if (detached) {
         edit.click();
-        const draftKey = EDIT_DRAFT_PREFIX + params.get("draft");
-        try {
-          const draft = JSON.parse(localStorage.getItem(draftKey));
-          if (draft?.creatureId === savedId && Array.isArray(draft.values)) {
-            if (JSON.stringify(draft.base) !== JSON.stringify(saved)) {
-              report("Příšera byla mezitím změněna. Editor zobrazuje aktuální údaje.");
-            } else {
-              [...editFields.querySelectorAll("input,textarea")].forEach((input, index) => {
-                if (typeof draft.values[index] === "string") input.value = draft.values[index];
-              });
-            }
-          }
-          localStorage.removeItem(draftKey);
-        } catch (error) {
-          console.error(error);
-        }
+        [...editFields.querySelectorAll("input,textarea")].forEach((input, index) => {
+          if (typeof detached.values[index] === "string") input.value = detached.values[index];
+        });
       }
     }
     else report("Tato příšera v místním bestiáři chybí.");
     window.addEventListener("storage", (event) => {
-      if ((event.key !== key && event.key !== null) || edited) return;
+      if (detached || (event.key !== key && event.key !== null) || edited) return;
       const next = readLibrary(key).find(({ id }) => id === savedId);
       if (next) render(next);
       else {

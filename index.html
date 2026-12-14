@@ -875,7 +875,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.8</p>
+      <p class="app-version">Verze 0.12.9</p>
       </div>
     </div>
   </section>
@@ -950,7 +950,7 @@
 
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
-    import { initBestiary, initBestiaryWindow, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.8";
+    import { initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.9";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -964,7 +964,8 @@
     const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
       bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID,
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.8";
+    const APP_VERSION = "0.12.9";
+    const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
     const GAME_BAR_HEIGHT = 48;
@@ -997,11 +998,12 @@
 
     const urlParams = new URLSearchParams(window.location.search);
     const mode = urlParams.get("mode");
+    const detachedEditor = mode === "bestiary" && urlParams.get("standalone") === "1";
     const mobileWindow = urlParams.get("mobile") === "1" && window.parent !== window;
-    const mobile = mobileWindow || (window.parent === window && window.location.pathname === "/");
+    const mobile = !detachedEditor && (mobileWindow || (window.parent === window && window.location.pathname === "/"));
     if (mobile) document.documentElement.classList.add(mobileWindow ? "mobile-window" : "mobile-main");
     if (mobile && !mobileWindow) document.getElementById("mobile-entry").hidden = false;
-    const OBR = mobileWindow ? window.parent.screenChatMobile
+    const OBR = detachedEditor ? null : mobileWindow ? window.parent.screenChatMobile
       : mobile ? (await import("./mobile.js")).mobileClient(META_KEY)
       : (await import("./vendor/owlbear-sdk.mjs")).default;
 
@@ -1047,7 +1049,8 @@
     }
     if (mode === "dice-toast") initDiceWindow(OBR, mode, urlParams);
 
-    OBR.onReady(() => {
+    if (detachedEditor) initDetachedBestiaryEditor(urlParams);
+    OBR?.onReady(() => {
       if (mode === "overlay") {
         initOverlayFeed().catch(console.error);
       } else if (mode === "background") {
@@ -1061,7 +1064,6 @@
         const id = instance ? BESTIARY_WINDOW_PREFIX + instance : PANEL_IDS.bestiary;
         initBestiaryWindow(OBR, urlParams, {
           mobile, id,
-          openEditor: (draft) => openPanel("bestiary", draft),
           bindDrag: (header, draft, onError) => initPanelDrag("bestiary", header,
             () => ({ ...draft(), ...(instance ? { instance } : {}) }), onError, id)
         });
@@ -1468,6 +1470,12 @@
     }
 
     async function initBackground() {
+      OBR.broadcast.onMessage(TYPICO_CHANNEL, () => {
+        playTypico().catch((error) => {
+          console.error(error);
+          OBR.notification.show("Prohlížeč nepovolil přehrát zvuk Typico.").catch(console.error);
+        });
+      });
       listenForDiceRolls(OBR);
       listenForChess(OBR).catch(console.error);
       initTokenMenus(OBR, (token) => openPanel("token-picker", { token })).catch(console.error);
@@ -2138,12 +2146,11 @@
         if (fromInput && messageText.toLowerCase() === "/typico") {
           sending = true;
           sendButton.disabled = true;
-          const audio = new Audio();
-          const fileName = audio.canPlayType("audio/quicktime") ? "typico.mov" : "typico.mp3";
-          audio.src = new URL(`sounds/${fileName}`, location.href).href;
-          audio.volume = 0.5;
           try {
-            await audio.play();
+            const playback = playTypico();
+            const broadcast = mobile ? Promise.resolve() :
+              OBR.broadcast.sendMessage(TYPICO_CHANNEL, null, { destination: "REMOTE" });
+            await Promise.all([playback, broadcast]);
             if (input.value === draft.text) clearInput();
             showStatus("");
           } catch (error) {
@@ -2308,6 +2315,14 @@
       });
 
       watchMetadata((metadata) => rememberMessages(chatMessages(metadata))).catch(console.error);
+    }
+
+    function playTypico() {
+      const audio = new Audio();
+      const fileName = audio.canPlayType("audio/quicktime") ? "typico.mov" : "typico.mp3";
+      audio.src = new URL(`sounds/${fileName}`, location.href).href;
+      audio.volume = 0.5;
+      return audio.play();
     }
   </script>
 </body>
