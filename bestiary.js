@@ -23,6 +23,7 @@ const TOKEN_STATBLOCK = "com.custom.screenchat.bestiary.statblock";
 const GMG_DATA = "com.bitperfect-software.hp-tracker/data";
 const ALMANAC_API = "https://api.old.tabletop-almanac.com/api/v1/e5/statblock/";
 const ALMANAC_STATS = ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"];
+const SPELL_SLOT_COUNTS = [4, 3, 3, 3, 3, 2, 2, 1, 1];
 const TOKEN_LAYERS = ["CHARACTER", "PROP", "MOUNT"];
 const isToken = (item) => TOKEN_LAYERS.includes(item?.layer);
 const fileCache = new Map();
@@ -880,9 +881,57 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   let readDraft;
   let editSpellPicker;
   let additionalActionRows = 0;
+  let sectionOrder = () => [];
   let expandedHeight = Number(params.get("expandedHeight")) || window.innerHeight;
   let scroll = Number(params.get("scroll")) || 0;
   const report = (text) => showStatus(status, text);
+  const slotContainer = get("creature-spell-slots");
+  const spellSlotsKey = (creatureId) => `com.custom.screenchat.spellSlots.${JSON.stringify([OBR.player.id, creatureId])}`;
+  const readUsedSlots = (key) => {
+    try {
+      const slots = JSON.parse(localStorage.getItem(key));
+      return new Set(Array.isArray(slots) ? slots : []);
+    } catch { return new Set(); }
+  };
+  const renderSpellSlots = (creatureId) => {
+    const key = spellSlotsKey(creatureId);
+    const used = readUsedSlots(key);
+    slotContainer.replaceChildren();
+    SPELL_SLOT_COUNTS.forEach((count, index) => {
+      const group = document.createElement("fieldset");
+      const legend = document.createElement("legend");
+      const level = index + 1;
+      legend.textContent = `Level ${level}`;
+      group.append(legend);
+      for (let slot = 1; slot <= count; slot++) {
+        const code = `${level}:${slot}`;
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.dataset.slot = code;
+        box.setAttribute("aria-label", `Level ${level}, slot ${slot} dostupný`);
+        box.checked = !used.has(code);
+        box.addEventListener("change", () => {
+          try {
+            const latest = readUsedSlots(key);
+            if (box.checked) latest.delete(code);
+            else latest.add(code);
+            localStorage.setItem(key, JSON.stringify([...latest]));
+          } catch (error) {
+            box.checked = !box.checked;
+            console.error(error);
+            report("Stav spell slotu se nepodařilo uložit.");
+          }
+        });
+        group.append(box);
+      }
+      slotContainer.append(group);
+    });
+  };
+  window.addEventListener("storage", (event) => {
+    if (!creature || (event.key !== null && event.key !== spellSlotsKey(creature.id))) return;
+    const used = readUsedSlots(spellSlotsKey(creature.id));
+    for (const box of slotContainer.querySelectorAll("input")) box.checked = !used.has(box.dataset.slot);
+  });
   const pages = [...card.querySelectorAll("[data-creature-page]")];
   const selectPage = (page) => {
     for (const tab of pages) {
@@ -971,6 +1020,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
 
   const render = (next) => {
     creature = next;
+    renderSpellSlots(next.id);
     title.textContent = next.name;
     const values = Object.fromEntries(next.facts);
     get("creature-subtitle").textContent = creatureSubtitle(values);
@@ -1058,10 +1108,18 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
           name.textContent = entry.label;
           block.append(name);
         }
-        for (const line of entry.lines) {
-          const paragraph = document.createElement("p");
-          paragraph.textContent = line;
-          block.append(paragraph);
+        if (entry.lines.length) {
+          const description = document.createElement("details");
+          description.className = "creature-description";
+          const summary = document.createElement("summary");
+          summary.textContent = "Popis";
+          description.append(summary);
+          for (const line of entry.lines) {
+            const paragraph = document.createElement("p");
+            paragraph.textContent = line;
+            description.append(paragraph);
+          }
+          block.append(description);
         }
         if (entry.label) {
           const row = document.createElement("div");
@@ -1117,6 +1175,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       return group;
     };
     const profile = fieldset("Základní údaje");
+    profile.classList.add("creature-profile");
     const name = field(profile, "Název", edited.name);
     name.required = true;
     name.maxLength = 100;
@@ -1159,23 +1218,63 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       }
       return entry;
     };
-    const sections = sectionList.map(({ title, entries }) => {
+    const sections = sectionList.map(({ title, entries }, sectionIndex) => {
       const group = fieldset(title);
+      const grid = document.createElement("div");
+      grid.className = "creature-edit-grid";
+      group.append(grid);
       const withRolls = /akce|reakce/i.test(title);
-      const rows = (entries.length ? entries : [{ lines: [] }]).map((entry) => buildEntry(group, entry, withRolls));
+      const rows = [];
+      let nextOrder = 0;
+      const refreshOrder = () => {
+        rows.forEach((entry, index) => {
+          grid.append(entry.row);
+          entry.up.disabled = index === 0;
+          entry.down.disabled = index === rows.length - 1;
+        });
+      };
+      const createRow = (value) => {
+        const entry = buildEntry(grid, value, withRolls);
+        entry.orderId = nextOrder++;
+        const controls = document.createElement("div");
+        controls.className = "creature-reorder";
+        entry.row.prepend(controls);
+        const move = (offset) => {
+          const index = rows.indexOf(entry);
+          const target = index + offset;
+          if (target < 0 || target >= rows.length) return;
+          [rows[index], rows[target]] = [rows[target], rows[index]];
+          refreshOrder();
+        };
+        entry.up = button(controls, "↑", () => move(-1));
+        entry.down = button(controls, "↓", () => move(1));
+        entry.up.title = "Posunout výš";
+        entry.down.title = "Posunout níž";
+        entry.up.setAttribute("aria-label", entry.up.title);
+        entry.down.setAttribute("aria-label", entry.down.title);
+        rows.push(entry);
+        return entry;
+      };
+      for (const entry of (entries.length ? entries : [{ lines: [] }])) createRow(entry);
       if (title === "Akce") {
-        if (entries.length) rows.push(buildEntry(group, { lines: [] }, true));
-        for (let index = 0; index < additionalActionRows; index++) rows.push(buildEntry(group, { lines: [] }, true));
-        const append = button(group, "Přidat další akci", () => {
+        if (entries.length) createRow({ lines: [] });
+        for (let index = 0; index < additionalActionRows; index++) createRow({ lines: [] });
+        button(group, "Přidat další akci", () => {
           additionalActionRows++;
-          const entry = buildEntry(group, { lines: [] }, true);
-          rows.push(entry);
-          append.before(entry.row);
+          const entry = createRow({ lines: [] });
+          refreshOrder();
           entry.name.focus();
         });
       }
+      const order = detached?.sectionOrder?.[sectionIndex];
+      if (Array.isArray(order) && order.length === rows.length &&
+        rows.every(({ orderId }) => order.includes(orderId))) {
+        rows.sort((a, b) => order.indexOf(a.orderId) - order.indexOf(b.orderId));
+      }
+      refreshOrder();
       return { title, entries: rows };
     });
+    sectionOrder = () => sections.map(({ entries }) => entries.map(({ orderId }) => orderId));
     editSpellPicker = setupSpellPicker(fieldset("Kouzla z 5etools"), { initial: detached?.spells });
     const rolls = field(fieldset("Bonusové hody"), "Hody mimo akce (např. STR, test = 1d20-1)",
       edited.rolls.filter((roll) => !assigned.has(roll))
@@ -1255,6 +1354,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         base: original,
         spells: editSpellPicker.values(),
         additionalActionRows,
+        sectionOrder: sectionOrder(),
         values: [...editFields.querySelectorAll("input,textarea")].map((input) => input.value)
       }, (updated) => saveEditedCreature(key, original, updated), (updated) => {
         if (!edited) render(updated);
