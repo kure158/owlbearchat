@@ -1,4 +1,4 @@
-const SIDES = [4, 6, 8, 10, 12, 20, 100];
+const SIDES = [4, 6, 8, 10, 12, 20];
 const MAX_DICE = 100;
 const MAX_BATCH = 50;
 const ROLL_CHANNEL = "com.custom.screenchat.diceRoll";
@@ -36,7 +36,7 @@ export function parseDiceFormula(formula) {
     const sides = Number(sidesText);
     const count = countText ? Number(countText) : 1;
     if (!SIDES.includes(sides) || !Number.isInteger(count) || count < 1 || count > MAX_DICE) {
-      throw new Error("Použij kladný počet kostek d4, d6, d8, d10, d12, d20 nebo d100.");
+      throw new Error("Použij kladný počet kostek d4, d6, d8, d10, d12 nebo d20.");
     }
     dice.set(sides, (dice.get(sides) ?? 0) + count);
   }
@@ -58,10 +58,42 @@ export function rollDice({ dice, bonus }, mode = "", random = crypto) {
   });
   return {
     total: groups.reduce((sum, group) => sum + group.kept, bonus),
+    groups,
     detail: groups.map(({ sides, values, kept }) =>
       `d${sides}: ${values.join(", ")}${sides === 20 && mode ? ` → ${kept} (${mode})` : ""}`
     ).join(" · ") + (bonus ? ` · bonus ${bonus > 0 ? "+" : ""}${bonus}` : "")
   };
+}
+
+function renderResult(node, { label, detail, total }) {
+  const sum = document.createElement("strong");
+  sum.className = "dice-total";
+  sum.textContent = total;
+  node.replaceChildren(`${label} = ${detail} = `, sum);
+}
+
+function resizeDicePanel(OBR) {
+  const panel = document.getElementById("dice-tab-panel");
+  const header = document.querySelector(".panel-header");
+  let baseHeight = 420;
+  let currentHeight;
+  let pending = Promise.resolve();
+  const update = () => {
+    pending = pending.then(async () => {
+      if (panel.hidden && currentHeight === undefined) return;
+      const desired = panel.hidden ? baseHeight : Math.min(baseHeight * 2,
+        Math.max(baseHeight, Math.ceil(panel.scrollHeight + header.offsetHeight + 28)));
+      if (desired === currentHeight) return;
+      await OBR.action.setHeight(desired);
+      currentHeight = desired;
+    }).catch(console.error);
+  };
+  OBR.action.getHeight().then((height) => {
+    if (Number.isFinite(height) && height > 0) baseHeight = height;
+    update();
+  }).catch(console.error);
+  new ResizeObserver(update).observe(panel);
+  new MutationObserver(update).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
 }
 
 function storedList(key) {
@@ -115,10 +147,21 @@ export function initDice(OBR) {
   const renderHistory = () => {
     get("dice-history").replaceChildren(...history.map((result) => {
       const item = document.createElement("li");
-      item.textContent = `${result.label} = ${result.total} · ${result.detail}`;
+      renderResult(item, result);
       return item;
     }));
   };
+  get("clear-dice-history").addEventListener("click", () => {
+    try {
+      localStorage.removeItem(historyKey);
+      history = [];
+      renderHistory();
+      get("dice-latest").hidden = true;
+      say("");
+    } catch {
+      say("Historii se nepodařilo smazat.");
+    }
+  });
 
   const execute = async (label, roll, initiative = false) => {
     if (busy) return;
@@ -126,12 +169,16 @@ export function initDice(OBR) {
     try {
       const results = roll();
       const rows = results.map((result, index) => ({
-        ...result,
-        label: results.length === 1 ? label : `${label} ${index + 1}`
+        total: result.total,
+        detail: result.detail,
+        label: initiative ? `Iniciativa ${index + 1}` : label
       }));
       history = [...rows.slice().reverse(), ...history].slice(0, 100);
       renderHistory();
-      say(rows.length === 1 ? `${label}: ${rows[0].total}` : `Iniciativa: ${rows.length} hodů`);
+      const latest = get("dice-latest");
+      renderResult(latest, rows.at(-1));
+      latest.hidden = false;
+      say(rows.length === 1 ? "" : `Iniciativa: ${rows.length} hodů`);
       const tasks = [
         (async () => {
           const sender = await OBR.player.getName();
@@ -141,7 +188,8 @@ export function initDice(OBR) {
         })()
       ];
       if (initiative && isGM) {
-        tasks.push(openDiceWindow(OBR, "initiative", { results: JSON.stringify(rows.map(({ total, detail }) => [total, detail])) }));
+        const values = results.map(({ groups }) => groups[0].values[0]);
+        tasks.push(openDiceWindow(OBR, "initiative", { rolls: values.join(","), bonus: rows[0].total - values[0] }));
       }
       const warnings = [];
       try {
@@ -150,8 +198,14 @@ export function initDice(OBR) {
         warnings.push("Historii se nepodařilo uložit.");
       }
       const deliveries = await Promise.allSettled(tasks);
-      if (deliveries[0].status === "rejected") warnings.push("Výsledek se nepodařilo sdílet.");
-      if (deliveries[1]?.status === "rejected") warnings.push("Přehled iniciativy se nepodařilo otevřít.");
+      if (deliveries[0].status === "rejected") {
+        console.error(deliveries[0].reason);
+        warnings.push("Výsledek se nepodařilo sdílet.");
+      }
+      if (deliveries[1]?.status === "rejected") {
+        console.error(deliveries[1].reason);
+        warnings.push("Přehled iniciativy se nepodařilo otevřít.");
+      }
       if (warnings.length) say(`${status.textContent} · ${warnings.join(" ")}`);
     } catch (error) {
       say(error.message || "Hod se nepodařilo provést.");
@@ -275,6 +329,7 @@ export function initDice(OBR) {
   renderSelection();
   renderHistory();
   renderPresets();
+  resizeDicePanel(OBR);
 }
 
 async function openDiceWindow(OBR, mode, params) {
@@ -285,8 +340,12 @@ async function openDiceWindow(OBR, mode, params) {
   const height = Math.min(initiative ? 280 : 72, Math.max(1, viewportHeight - 2 * gap));
   const url = new URL(window.location.href);
   url.search = new URLSearchParams({ mode, ...params });
-  if (initiative && (await OBR.popover.getHeight(INITIATIVE_ID)) !== undefined) {
-    await OBR.popover.close(INITIATIVE_ID);
+  if (initiative) {
+    try {
+      await OBR.popover.close(INITIATIVE_ID);
+    } catch {
+      // Some hosts reject closing a window that has not been opened yet.
+    }
   }
   await OBR.popover.open({
     id: initiative ? INITIATIVE_ID : TOAST_ID,
@@ -304,7 +363,7 @@ async function openDiceWindow(OBR, mode, params) {
 export function listenForDiceRolls(OBR) {
   let notifications = Promise.resolve();
   OBR.broadcast.onMessage(ROLL_CHANNEL, ({ data }) => {
-    if (!data || data.senderId === OBR.player.id || typeof data.sender !== "string" ||
+    if (!data || typeof data.sender !== "string" ||
       !Array.isArray(data.totals) || data.totals.length > MAX_BATCH || !data.totals.every(Number.isSafeInteger)) return;
     const { sender, initiative, totals } = data;
     notifications = notifications.then(async () => {
@@ -338,10 +397,15 @@ export function initDiceWindow(OBR, mode, params) {
   const content = get("dice-results-content");
   const toggle = get("initiative-toggle");
   try {
-    const rows = JSON.parse(params.get("results"));
-    rows.forEach(([total, detail]) => {
+    const values = params.get("rolls").split(",").map(Number);
+    const bonus = Number(params.get("bonus"));
+    values.forEach((value, index) => {
       const item = document.createElement("li");
-      item.textContent = `${total} · ${detail}`;
+      renderResult(item, {
+        label: `Iniciativa ${index + 1}`,
+        detail: `d20: ${value}${bonus ? ` · bonus ${bonus > 0 ? "+" : ""}${bonus}` : ""}`,
+        total: value + bonus
+      });
       get("initiative-results-list").append(item);
     });
   } catch {

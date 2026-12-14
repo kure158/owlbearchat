@@ -80,7 +80,7 @@
 
     .panel-header [role="tablist"] { display: flex; gap: 4px; }
     .panel-header [aria-selected="true"] { border-color: var(--accent); background: var(--surface-2); }
-    #dice-tab-panel { font-size: 0.76rem; }
+    #dice-tab-panel { flex-shrink: 0; font-size: 0.76rem; }
     .dice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
     .dice-controls button[aria-pressed="true"] { border-color: var(--accent); }
     .dice-controls input[type="number"] { width: 65px; flex: none; }
@@ -92,6 +92,13 @@
     }
     #dice-tab-panel ol, #dice-results ol { margin: 5px 0; padding-left: 22px; }
     #dice-tab-panel li { margin-bottom: 4px; overflow-wrap: anywhere; }
+    #dice-history li:nth-child(even), #initiative-results-list li:nth-child(even) {
+      background: var(--surface);
+    }
+    #dice-history li, #initiative-results-list li { padding: 3px 4px; border-radius: 4px; }
+    .dice-total { color: #dec9f6; }
+    #dice-latest:not([hidden]) { display: block; padding: 6px; background: var(--surface); border-radius: 6px; }
+    .dice-history-heading { justify-content: space-between; }
     #dice-status { min-height: 1.15em; margin: 5px 0; }
     #dice-results { height: 100%; overflow-y: auto; scrollbar-width: none; }
     #dice-results:not([hidden]) { display: flex; flex-direction: column; }
@@ -521,6 +528,7 @@
     <p id="status" role="status" hidden></p>
     </section>
     <section id="dice-tab-panel" role="tabpanel" aria-labelledby="dice-tab" tabindex="0" hidden>
+      <output id="dice-latest" aria-live="polite" hidden></output>
       <fieldset>
         <legend>Hod kostkami</legend>
         <div class="dice-controls" id="dice-types"></div>
@@ -556,10 +564,13 @@
         <ol id="dice-presets"></ol>
       </details>
       <p id="dice-status" role="status"></p>
-      <details open>
-        <summary>Moje hody</summary>
+      <section>
+        <div class="row dice-history-heading">
+          <strong>Moje hody</strong>
+          <button type="button" class="icon-button danger-btn" id="clear-dice-history" title="Smazat historii hodů" aria-label="Smazat historii hodů"><span class="trash-icon" aria-hidden="true"></span></button>
+        </div>
         <ol id="dice-history"></ol>
-      </details>
+      </section>
     </section>
   </div>
 
@@ -609,7 +620,7 @@
         <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.11.0</p>
+      <p class="app-version">Verze 0.11.1</p>
     </div>
   </section>
 
@@ -680,6 +691,7 @@
       document.documentElement.classList.add("dice-window");
       document.getElementById("popover-ui").style.display = "none";
     }
+    if (mode === "dice-toast") initDiceWindow(OBR, mode, urlParams);
 
     OBR.onReady(() => {
       if (mode === "overlay") {
@@ -688,9 +700,9 @@
         initBackground().catch(console.error);
       } else if (mode === "settings") {
         initSettings();
-      } else if (mode === "initiative" || mode === "dice-toast") {
+      } else if (mode === "initiative") {
         initDiceWindow(OBR, mode, urlParams);
-      } else {
+      } else if (mode !== "dice-toast") {
         initPopoverController();
         initDice(OBR);
       }
