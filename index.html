@@ -82,7 +82,8 @@
     .panel-header [aria-selected="true"] { border-color: var(--accent); background: var(--surface-2); }
     #dice-tab-panel { flex-shrink: 0; font-size: 0.76rem; }
     .dice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-    .dice-controls button[aria-pressed="true"] { border-color: var(--accent); }
+    .dice-controls button[aria-pressed="true"] { border-color: var(--accent); background: #352c46; color: #dec9f6; }
+    .dice-bonus-row { margin-bottom: 5px; }
     .dice-controls input[type="number"] { width: 65px; flex: none; }
     #dice-tab-panel fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; padding: 6px; }
     #dice-tab-panel label { display: inline-flex; gap: 4px; align-items: center; }
@@ -97,8 +98,9 @@
     }
     #dice-history li, #initiative-results-list li { padding: 3px 4px; border-radius: 4px; }
     .dice-total { color: #dec9f6; }
-    #dice-latest:not([hidden]) { display: block; padding: 6px; background: var(--surface); border-radius: 6px; }
+    #dice-latest:not([hidden]) { display: block; padding: 6px; background: var(--surface); border-radius: 6px; font-size: 150%; }
     .dice-history-heading { justify-content: space-between; }
+    #dice-quick-presets { padding: 0 0 0 20px; }
     #dice-status { min-height: 1.15em; margin: 5px 0; }
     #dice-results { height: 100%; overflow-y: auto; scrollbar-width: none; }
     #dice-results:not([hidden]) { display: flex; flex-direction: column; }
@@ -531,16 +533,20 @@
       <output id="dice-latest" aria-live="polite" hidden></output>
       <fieldset>
         <legend>Hod kostkami</legend>
-        <div class="dice-controls" id="dice-types"></div>
-        <p><output id="dice-formula">Vyber kostky</output></p>
         <div class="dice-controls">
+          <div class="dice-controls" id="dice-types"></div>
+          <button type="button" class="icon-button" id="dice-presets-toggle" aria-label="Rychlé presety" title="Rychlé presety" aria-expanded="false" aria-controls="dice-quick-presets"><img src="icons/table-of-contents.svg" alt="" /></button>
+        </div>
+        <ul id="dice-quick-presets" hidden></ul>
+        <p><output id="dice-formula">Vyber kostky</output></p>
+        <div class="dice-controls dice-bonus-row">
           <label>Bonus <input id="dice-bonus" type="number" step="1" value="0" /></label>
           <button type="button" id="dice-adv" aria-pressed="false" title="Výhoda: vyšší ze dvou d20">ADV</button>
           <button type="button" id="dice-dis" aria-pressed="false" title="Nevýhoda: nižší ze dvou d20">DIS</button>
         </div>
         <div class="dice-controls">
-          <button type="button" id="dice-roll">Hodit</button>
-          <button type="button" id="dice-reset">Vymazat výběr</button>
+          <button type="button" class="icon-button" id="dice-roll" title="Hodit" aria-label="Hodit"><img src="icons/dice-6.svg" alt="" /></button>
+          <button type="button" class="icon-button danger-btn" id="dice-reset" title="Vymazat výběr" aria-label="Vymazat výběr"><span class="trash-icon" aria-hidden="true"></span></button>
         </div>
       </fieldset>
       <fieldset>
@@ -566,7 +572,7 @@
       <p id="dice-status" role="status"></p>
       <section>
         <div class="row dice-history-heading">
-          <strong>Moje hody</strong>
+          <button type="button" id="dice-history-toggle" aria-expanded="true" aria-controls="dice-history">▾ Moje hody</button>
           <button type="button" class="icon-button danger-btn" id="clear-dice-history" title="Smazat historii hodů" aria-label="Smazat historii hodů"><span class="trash-icon" aria-hidden="true"></span></button>
         </div>
         <ol id="dice-history"></ol>
@@ -620,7 +626,7 @@
         <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.11.1</p>
+      <p class="app-version">Verze 0.11.2</p>
     </div>
   </section>
 
@@ -702,7 +708,9 @@
         initSettings();
       } else if (mode === "initiative") {
         initDiceWindow(OBR, mode, urlParams);
-      } else if (mode !== "dice-toast") {
+      } else if (mode === "dice-toast") {
+        initDiceWindow(OBR, mode, urlParams, true);
+      } else {
         initPopoverController();
         initDice(OBR);
       }
