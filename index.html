@@ -626,7 +626,7 @@
         <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.11.2</p>
+      <p class="app-version">Verze 0.11.3</p>
     </div>
   </section>
 
@@ -664,6 +664,7 @@
     const SPELL_MOVE_CHANNEL = "com.custom.screenchat.spellMove";
     const OVERLAY_ERROR_CHANNEL = "com.custom.screenchat.overlayError";
     const OVERLAY_ID = "com.custom.screenchat.feed";
+    const ROLL_OVERLAY_ID = "com.custom.screenchat.rollFeed";
     const SETTINGS_ID = "com.custom.screenchat.settings";
     const LAYOUT_KEY = "obr_screenchat_layout_v3";
     const SEND_WINDOW_MS = 10000;
@@ -712,7 +713,7 @@
         initDiceWindow(OBR, mode, urlParams, true);
       } else {
         initPopoverController();
-        initDice(OBR);
+        initDice(OBR, publishDiceRoll);
       }
     });
 
@@ -723,6 +724,7 @@
       const anchor = document.getElementById("chat-anchor");
       const playerId = OBR.player.id;
       let role = await OBR.player.getRole();
+      const feed = await incomingFeed(urlParams.get("feed") === "roll");
       const pinnedSection = document.getElementById("pinned-section");
       const pinnedList = document.getElementById("pinned-list");
       const timedList = document.getElementById("timed-list");
@@ -736,7 +738,7 @@
       let metadata;
 
       const canRemove = (item, playerRole) =>
-        canModerate(playerRole) || Boolean(playerId && item.senderId === playerId);
+        item.kind !== "roll" && (canModerate(playerRole) || Boolean(playerId && item.senderId === playerId));
 
       const removeMessageFromRoom = async (id) => {
         const playerRole = await OBR.player.getRole();
@@ -846,7 +848,7 @@
 
       const syncFromMetadata = (nextMetadata) => {
         metadata = nextMetadata;
-        const messages = activeMessages(metadata);
+        const messages = feed.messages(metadata);
         renderMessages(messages);
         clearTimeout(expiryTimer);
         const nextExpiry = Math.min(...messages
@@ -860,10 +862,10 @@
       OBR.player.onChange((player) => {
         if (role === player.role) return;
         role = player.role;
-        if (metadata) renderMessages(activeMessages(metadata));
+        if (metadata) renderMessages(feed.messages(metadata));
       });
       watchTemporaryModeration(() => {
-        if (metadata) renderMessages(activeMessages(metadata));
+        if (metadata) renderMessages(feed.messages(metadata));
       });
       await watchMetadata(syncFromMetadata);
     }
@@ -875,6 +877,38 @@
       const now = Date.now();
       return list.filter((message) => message &&
         (message.duration === 0 || message.deliveredAt + message.duration > now));
+    }
+
+    async function publishMessage(message) {
+      const metadata = await OBR.room.getMetadata();
+      const item = { ...message, id: crypto.randomUUID(), deliveredAt: Date.now() };
+      await OBR.room.setMetadata({ [META_KEY]: [...activeMessages(metadata), item] });
+      return item;
+    }
+
+    async function publishDiceRoll(sender, { label, total }) {
+      const [color, connectionId] = await Promise.all([
+        OBR.player.getColor(), OBR.player.getConnectionId()
+      ]);
+      await publishMessage({
+        kind: "roll",
+        sender,
+        senderId: OBR.player.id,
+        connectionId,
+        color,
+        text: `${label} = ${total}`,
+        duration: 2000
+      });
+    }
+
+    async function incomingFeed(rolls) {
+      const connectionId = rolls ? await OBR.player.getConnectionId() : undefined;
+      return {
+        id: rolls ? ROLL_OVERLAY_ID : OVERLAY_ID,
+        key: rolls ? "roll" : "chat",
+        messages: (metadata) => activeMessages(metadata).filter((item) =>
+          rolls ? item.kind === "roll" && item.connectionId !== connectionId : item.kind !== "roll")
+      };
     }
 
     function createReplyPreview(reply) {
@@ -1006,7 +1040,16 @@
         }
       });
 
-      let layout = normalizeLayout(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT));
+      await Promise.all([
+        incomingFeed(false).then((feed) =>
+          watchIncomingFeed(feed, normalizeLayout(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT)), true)),
+        incomingFeed(true).then((feed) =>
+          watchIncomingFeed(feed, { ...DEFAULT_LAYOUT, width: 280, height: 100, position: "bottom-right" }, false))
+      ]);
+    }
+
+    async function watchIncomingFeed(feed, initialLayout, configurable) {
+      let layout = initialLayout;
       let metadata;
       let openLayout;
       let expiryTimer;
@@ -1015,10 +1058,10 @@
       const refresh = () => {
         updates = updates.then(async () => {
           clearTimeout(expiryTimer);
-          const messages = activeMessages(metadata);
+          const messages = feed.messages(metadata);
           if (!messages.length) {
             if (openLayout) {
-              await OBR.popover.close(OVERLAY_ID);
+              await OBR.popover.close(feed.id);
               openLayout = undefined;
             }
             return;
@@ -1031,12 +1074,12 @@
 
           if (openLayout === layout) return;
           if (openLayout) {
-            await OBR.popover.close(OVERLAY_ID);
+            await OBR.popover.close(feed.id);
             openLayout = undefined;
           }
           const nextLayout = layout;
           try {
-            await openOverlay(nextLayout);
+            await openOverlay(nextLayout, feed);
           } catch (error) {
             await OBR.broadcast.sendMessage(OVERLAY_ERROR_CHANNEL, null, { destination: "LOCAL" });
             throw error;
@@ -1045,10 +1088,12 @@
         }).catch(console.error);
       };
 
-      OBR.broadcast.onMessage(LAYOUT_CHANNEL, ({ data }) => {
-        layout = normalizeLayout(data);
-        refresh();
-      });
+      if (configurable) {
+        OBR.broadcast.onMessage(LAYOUT_CHANNEL, ({ data }) => {
+          layout = normalizeLayout(data);
+          refresh();
+        });
+      }
 
       await watchMetadata((nextMetadata) => {
         metadata = nextMetadata;
@@ -1056,7 +1101,7 @@
       });
     }
 
-    async function openOverlay(layout) {
+    async function openOverlay(layout, feed) {
       const [viewportWidth, viewportHeight] = await Promise.all([
         OBR.viewport.getWidth(),
         OBR.viewport.getHeight()
@@ -1070,10 +1115,10 @@
       const top = vertical === "top" ? gap : vertical === "bottom"
         ? viewportHeight - height - gap : (viewportHeight - height) / 2;
       const url = new URL(window.location.href);
-      url.search = new URLSearchParams({ mode: "overlay", size: layout.size, align: layout.align });
+      url.search = new URLSearchParams({ mode: "overlay", size: layout.size, align: layout.align, feed: feed.key });
 
       await OBR.popover.open({
-        id: OVERLAY_ID,
+        id: feed.id,
         url: url.href,
         width,
         height,
@@ -1447,19 +1492,16 @@
               return;
             }
 
-            const meta = await OBR.room.getMetadata();
-            const item = {
-              id: crypto.randomUUID(),
+            const message = {
               sender,
               senderId: playerId,
               text: messageText,
               color: color.value,
-              duration: question ? 0 : draft.question ? Number(duration.value) : draft.duration,
-              deliveredAt: Date.now()
+              duration: question ? 0 : draft.question ? Number(duration.value) : draft.duration
             };
-            if (question) item.question = true;
-            if (draft.replyTo) item.replyTo = draft.replyTo;
-            await OBR.room.setMetadata({ [META_KEY]: [...activeMessages(meta), item] });
+            if (question) message.question = true;
+            if (draft.replyTo) message.replyTo = draft.replyTo;
+            const item = await publishMessage(message);
 
             sendLimits = {
               timestamps: [...timestamps, item.deliveredAt],
@@ -1514,7 +1556,8 @@
         renderHistory();
       });
 
-      watchMetadata((metadata) => rememberMessages(activeMessages(metadata))).catch(console.error);
+      watchMetadata((metadata) => rememberMessages(activeMessages(metadata)
+        .filter((item) => item.kind !== "roll"))).catch(console.error);
     }
   </script>
 </body>

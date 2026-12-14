@@ -3,7 +3,6 @@ const MAX_DICE = 100;
 const MAX_BATCH = 50;
 const ROLL_CHANNEL = "com.custom.screenchat.diceRoll";
 const TOAST_READY_CHANNEL = "com.custom.screenchat.diceToastReady";
-const LAST_ROLL_KEY = "com.custom.screenchat.lastDiceRoll";
 const TOAST_ID = "com.custom.screenchat.diceToast";
 const INITIATIVE_ID = "com.custom.screenchat.initiative";
 const UINT32_RANGE = 2 ** 32;
@@ -117,7 +116,7 @@ function addButton(parent, text, run, title = text) {
   return button;
 }
 
-export function initDice(OBR) {
+export function initDice(OBR, publishDiceRoll) {
   const get = (id) => document.getElementById(id);
   const status = get("dice-status");
   const say = (text) => { status.textContent = text; };
@@ -191,13 +190,12 @@ export function initDice(OBR) {
       const tasks = [
         (async () => {
           const sender = await OBR.player.getName();
+          if (!initiative) return publishDiceRoll(sender, rows[0]);
           const event = {
             id: crypto.randomUUID(), sentAt: Date.now(),
             sender, senderId: OBR.player.id, initiative, totals: rows.map(({ total }) => total)
           };
-          const broadcast = OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "REMOTE" });
-          if (initiative) return broadcast;
-          await Promise.any([broadcast, OBR.player.setMetadata({ [LAST_ROLL_KEY]: event })]);
+          await OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "REMOTE" });
         })()
       ];
       if (initiative && isGM) {
@@ -326,7 +324,7 @@ export function initDice(OBR) {
       const item = document.createElement("li");
       const shortcut = document.createElement("li");
       const label = `${preset.type === "attack" ? "Útok" : "Hod"} · ${preset.name} (${preset.formula})`;
-      const roll = () => execute(label, () => [rollDice(parseDiceFormula(preset.formula))]);
+      const roll = () => execute(preset.formula, () => [rollDice(parseDiceFormula(preset.formula))]);
       item.append(document.createTextNode(label + " "));
       addButton(item, "Hodit", roll);
       addButton(item, "Smazat", () => updatePresets(presets.filter(({ id }) => id !== preset.id)));
@@ -440,12 +438,6 @@ export function listenForDiceRolls(OBR) {
     });
   };
   OBR.broadcast.onMessage(ROLL_CHANNEL, ({ data }) => receive(data));
-  OBR.party.onChange((players) => {
-    for (const player of players) {
-      const roll = player.metadata?.[LAST_ROLL_KEY];
-      if (roll && Math.abs(Date.now() - roll.sentAt) < 10000) receive(roll);
-    }
-  });
 }
 
 export function initDiceWindow(OBR, mode, params, notifyReady = false) {
