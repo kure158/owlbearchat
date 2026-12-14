@@ -7,8 +7,15 @@ const WINDOW_BAR_HEIGHT = 48;
 const SECTIONS = [
   ["trait", "Vlastnosti"], ["action", "Akce"], ["bonus", "Bonusové akce"],
   ["reaction", "Reakce"], ["legendary", "Legendární akce"], ["mythic", "Mytické akce"],
-  ["lairActions", "Akce doupěte"]
+  ["lairActions", "Akce doupěte"], ["special", "Zvláštní"], ["spellcastingNotes", "Poznámky ke kouzlům"]
 ];
+const EDITABLE_FACTS = [
+  "AC", "HP", "Aktuální HP", "Rychlost", "Velikost", "Typ", "Přesvědčení", "CR",
+  "Záchrany", "Dovednosti", "Zranitelnosti", "Odolnosti", "Imunity", "Imunity vůči stavům",
+  "Smysly", "Jazyky", "Bonus zdatnosti", "Bonus iniciativy", "Výbava", "Zdroj"
+];
+const CREATE_FACTS = EDITABLE_FACTS.filter((label) => !["AC", "HP", "Rychlost"].includes(label));
+const EDIT_DRAFT_PREFIX = "com.custom.screenchat.bestiary.editDraft.";
 const get = (id) => document.getElementById(id);
 const normalize = (text) => text.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
 const signed = (number) => number < 0 ? String(number) : `+${number}`;
@@ -228,6 +235,8 @@ export function normalizeStatblock(raw, hash) {
       ["Imunity", names(raw.immune)], ["Imunity vůči stavům", names(raw.conditionImmune)],
       ["Smysly", [names(raw.senses), raw.passive != null ? `pasivní Vnímání ${raw.passive}` : ""].filter(Boolean).join(", ")],
       ["Jazyky", names(raw.languages)], ["CR", names(raw.cr?.cr ?? raw.cr)],
+      ["Bonus zdatnosti", names(raw.pb)], ["Bonus iniciativy", names(raw.initiative?.bonus ?? raw.initiative)],
+      ["Výbava", names(raw.gear ?? raw.equipment)],
       ["Zdroj", [raw.source, raw.page && `str. ${raw.page}`].filter(Boolean).join(", ")]
     ].filter(([, value]) => value),
     sections, rolls
@@ -257,13 +266,18 @@ export function fromAlmanac(raw) {
     skill: Object.fromEntries(Object.entries(raw.skills ?? {}).map(([key, value]) => [key.replaceAll("_", " "), value])),
     vulnerable: raw.damage_vulnerabilities, resist: raw.damage_resistances,
     immune: raw.damage_immunities, conditionImmune: raw.condition_immunities,
-    senses: raw.senses, languages: raw.languages, cr: raw.challenge_rating ?? raw.cr, ...sections
+    senses: raw.senses, languages: raw.languages, cr: raw.challenge_rating ?? raw.cr,
+    pb: raw.proficiency_bonus, initiative: raw.initiative, equipment: raw.equipment, ...sections
   });
   const slug = typeof raw.slug === "string" && /^[\w-]{1,160}$/.test(raw.slug) ? raw.slug : "";
   statblock.id = `almanac:${slug || crypto.randomUUID()}`;
   statblock.source = raw.source ? `Almanac · ${raw.source}` : "Almanac";
   statblock.facts.push(["Zdroj", statblock.source]);
   statblock.almanacSlug = slug;
+  if (Array.isArray(raw.spells) && raw.spells.length) {
+    statblock.sections.push({ title: "Sesílání kouzel",
+      entries: raw.spells.map((spell) => ({ label: spell.name, lines: [names(spell.desc ?? spell)] })) });
+  }
   if (Number.isFinite(raw.initiative)) statblock.initiativeBonus = raw.initiative;
   for (const [source] of entries) {
     for (const action of Array.isArray(raw[source]) ? raw[source] : []) {
@@ -341,7 +355,39 @@ async function fromGrimoireToken(token, entries) {
   return { creature: { ...creature, facts: [...facts], initiativeBonus: tracker.stats?.initiativeBonus ?? creature.initiativeBonus }, partial };
 }
 
-export function customStatblock(form) {
+function rollLabel(label) {
+  return label.replace(/\s*,\s*/g, " · ");
+}
+
+function displayedRoll(label) {
+  return label.replaceAll(" · ", ", ");
+}
+
+function numberPairs(text) {
+  return [...String(text ?? "").matchAll(/(?:^|[,;])\s*([^,;]+?)\s+([+-]?\d+)\s*(?=[,;]|$)/g)]
+    .map(([, label, bonus]) => [label.trim(), Number(bonus)]);
+}
+
+function updateModifierRolls(rolls, facts) {
+  const updated = [...rolls];
+  for (const [label, bonus] of numberPairs(facts.get("Dovednosti"))) {
+    const index = updated.findIndex((entry) => entry.label.toLowerCase() === label.toLowerCase());
+    const roll = { label, formula: `1d20${signed(bonus)}` };
+    if (index < 0) updated.push(roll);
+    else updated[index] = roll;
+  }
+  for (const [label, bonus] of numberPairs(facts.get("Záchrany"))) {
+    if (!ABILITIES.includes(label.toLowerCase())) continue;
+    const key = `${label.toUpperCase()} · záchrana`;
+    const index = updated.findIndex((entry) => entry.label === key);
+    const roll = { label: key, formula: `1d20${signed(bonus)}` };
+    if (index < 0) updated.push(roll);
+    else updated[index] = roll;
+  }
+  return updated;
+}
+
+export function customStatblock(form, spells = []) {
   const name = String(form.get("name") ?? "").trim();
   if (!name) throw new Error("Zadej název příšery.");
   const stats = Object.fromEntries(ABILITIES.map((key) => [key, Number(form.get(key))]));
@@ -355,11 +401,28 @@ export function customStatblock(form) {
   const creature = normalizeStatblock({ name, ac: [ac], hp: { average: hp }, ...stats });
   creature.id = `custom:${crypto.randomUUID()}`;
   creature.facts.push(["Rychlost", String(form.get("speed") ?? "")], ["Zdroj", "Vlastní příšera"]);
+  const facts = new Map(creature.facts);
+  for (const label of CREATE_FACTS) {
+    const value = String(form.get(label) ?? "").trim();
+    if (value) facts.set(label, value);
+  }
+  creature.facts = [...facts];
+  const initiative = String(facts.get("Bonus iniciativy") ?? "").trim();
+  if (/^[+-]?\d+$/.test(initiative)) creature.initiativeBonus = Number(initiative);
+  creature.rolls = updateModifierRolls(creature.rolls, facts);
   if (description) creature.sections.push({ title: "Vlastnosti a akce", entries: [{ lines: [description] }] });
+  for (const [, title] of SECTIONS) {
+    const text = String(form.get(`section:${title}`) ?? "").trim();
+    if (text) creature.sections.push({ title, entries: [{ lines: text.split(/\r?\n/) }] });
+  }
+  if (spells.length) {
+    creature.sections.push({ title: "Akce", entries: spells.map(({ name, lines }) => ({ label: name, lines: lines.map(plain) })) });
+    for (const spell of spells) creature.rolls.push(...actionRolls(spell.name, spell.lines));
+  }
   for (const line of String(form.get("rolls") ?? "").split(/\r?\n/).map((text) => text.trim()).filter(Boolean)) {
     const separator = line.indexOf("=");
     if (separator <= 0) throw new Error("Vlastní hod zapiš ve formátu Název = 1d20+5.");
-    const label = line.slice(0, separator).trim();
+    const label = rollLabel(line.slice(0, separator).trim());
     const formula = line.slice(separator + 1).replace(/\s/g, "");
     parseDiceFormula(formula);
     creature.rolls.unshift({ label, formula });
@@ -374,6 +437,87 @@ function button(parent, label, action) {
   control.addEventListener("click", action);
   parent.append(control);
   return control;
+}
+
+function setupSpellPicker(parent) {
+  const selected = new Map();
+  const query = document.createElement("input");
+  query.type = "search";
+  query.placeholder = "Např. Fire Bolt";
+  query.setAttribute("aria-label", "Hledat kouzlo na 5etools");
+  const matches = document.createElement("select");
+  matches.setAttribute("aria-label", "Výsledky hledání kouzel");
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  const list = document.createElement("ul");
+  const render = () => {
+    list.replaceChildren();
+    for (const [hash, spell] of selected) {
+      const row = document.createElement("li");
+      row.textContent = spell.name + " ";
+      button(row, "Odebrat", () => { selected.delete(hash); render(); });
+      list.append(row);
+    }
+  };
+  parent.append(query);
+  let candidates = [];
+  let request = 0;
+  const search = async () => {
+    const target = normalize(query.value);
+    if (!target) return;
+    const current = ++request;
+    status.textContent = "Hledám kouzlo…";
+    try {
+      const { x, m } = await fetchData("search/index.json");
+      const sources = Object.fromEntries(Object.entries(m.s).map(([name, index]) => [index, name]));
+      if (current !== request) return;
+      candidates = x.filter((entry) => entry.c === 2 && normalize(entry.n).includes(target) && sources[entry.s])
+        .sort((a, b) => Number(normalize(b.n) === target) - Number(normalize(a.n) === target)).slice(0, 40);
+      matches.replaceChildren();
+      for (const entry of candidates) {
+        const option = document.createElement("option");
+        option.textContent = `${entry.n} · ${sources[entry.s]}`;
+        option.value = sources[entry.s];
+        matches.append(option);
+      }
+      const add = get("custom-spell-add");
+      add.disabled = !candidates.length;
+      status.textContent = candidates.length ? "" : "Kouzlo nebylo nalezeno.";
+    } catch (error) {
+      if (current === request) status.textContent = "Katalog kouzel se nepodařilo načíst.";
+    }
+  };
+  button(parent, "Hledat kouzlo", search);
+  query.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); search(); }
+  });
+  parent.append(matches);
+  const add = button(parent, "Přidat kouzlo do akcí", async () => {
+    const entry = candidates[matches.selectedIndex];
+    if (!entry || selected.has(entry.u)) return;
+    const source = matches.value;
+    add.disabled = true;
+    try {
+      const index = await fetchData("data/spells/index.json");
+      const file = index[source];
+      if (!/^spells-[\w-]+\.json$/i.test(file ?? "")) throw new Error("Zdroj kouzla chybí.");
+      const { spell: spells } = await fetchData(`data/spells/${file}`);
+      const canonical = decodeURIComponent(entry.u.slice(0, entry.u.lastIndexOf("_")));
+      const spell = spells.find((record) => normalize(record.name) === normalize(canonical)) ??
+        spells.find((record) => normalize(record.name) === normalize(entry.n));
+      if (!spell) throw new Error("Kouzlo nebylo nalezeno.");
+      selected.set(entry.u, { name: spell.name, lines: [...entryLines(spell.entries),
+        ...entryLines(spell.entriesHigherLevel), `https://5e.tools/spells.html#${entry.u}`] });
+      status.textContent = "";
+      render();
+    } catch {
+      status.textContent = "Kouzlo se nepodařilo přidat.";
+    } finally { add.disabled = !candidates.length; }
+  });
+  add.id = "custom-spell-add";
+  add.disabled = true;
+  parent.append(status, list);
+  return { values: () => [...selected.values()], reset() { selected.clear(); render(); } };
 }
 
 export function initBestiary(OBR, openWindow) {
@@ -420,6 +564,22 @@ export function initBestiary(OBR, openWindow) {
     }
   };
   const fields = get("custom-abilities");
+  const extraFields = get("custom-extra-fields");
+  for (const [name, multiline] of [
+    ...CREATE_FACTS.map((label) => [label, false]),
+    ...SECTIONS.map(([, title]) => [`section:${title}`, true])
+  ]) {
+    const label = document.createElement("label");
+    label.className = "field";
+    label.append(name.replace(/^section:/, ""));
+    const input = document.createElement(multiline ? "textarea" : "input");
+    input.name = name;
+    if (name === "Dovednosti") input.placeholder = "stealth +6, perception +2";
+    if (name === "Záchrany") input.placeholder = "STR +3, DEX +5";
+    label.append(input);
+    extraFields.append(label);
+  }
+  const spellPicker = setupSpellPicker(get("custom-spell-picker"));
   for (const ability of ABILITIES) {
     const label = document.createElement("label");
     label.className = "field";
@@ -453,10 +613,11 @@ export function initBestiary(OBR, openWindow) {
   get("bestiary-create").addEventListener("submit", (event) => {
     event.preventDefault();
     try {
-      const creature = customStatblock(new FormData(event.currentTarget));
+      const creature = customStatblock(new FormData(event.currentTarget), spellPicker.values());
       saveCreature(key, creature);
       refresh();
       event.currentTarget.reset();
+      spellPicker.reset();
       open({ creature: creature.id });
     } catch (error) {
       showStatus(status, error.message || "Příšeru se nepodařilo uložit.");
@@ -517,7 +678,7 @@ export async function initTokenMenus(OBR, openPicker) {
         ? "Údaje tokenu jsou uložené. Nedostupnou kartu lze načíst z exportu JSON Almanacu."
         : "Vybrané tokeny jsou v bestiáři.", partial ? "INFO" : "SUCCESS");
     }),
-    register("assignCreature", "Načíst příšeru", "book", async (items) => {
+    register("assignCreature", "Uložit do tokenu", "book", async (items) => {
       if (items.length !== 1) {
         await OBR.notification.show("Vyber jeden token.");
         return;
@@ -555,6 +716,12 @@ export function initTokenPicker(OBR, tokenId, panelId) {
     });
     list.append(item);
   }
+  OBR.viewport.getHeight().then(async (viewportHeight) => {
+    const available = Math.max(30, Math.min(20 * 30, viewportHeight - 130));
+    const listHeight = Math.min(library.length * 30, available);
+    list.style.maxHeight = `${available}px`;
+    if (!get("token-picker-content").hidden) await OBR.popover.setHeight(panelId, 100 + listHeight);
+  }).catch(console.error);
 }
 
 export function creatureRoll(formula, extraBonus, mode, random = crypto) {
@@ -567,7 +734,7 @@ export function creatureRoll(formula, extraBonus, mode, random = crypto) {
   return rollDice(parsed, mode, random);
 }
 
-export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
+export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, openEditor }) {
   const key = libraryKey(OBR.player.id);
   const status = get("creature-status");
   const title = get("creature-title");
@@ -580,12 +747,11 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
   const editor = get("creature-edit-form");
   const editFields = get("creature-edit-fields");
   const source = get("creature-source");
-  const bonusInput = get("creature-bonus");
   const resultOutput = get("creature-result");
   const announce = createDiceAnnouncer(OBR, mobile);
   const query = params.get("query");
   const savedId = params.get("creature");
-  let mark = params.get("rollMode") === "ADV" ? "ADV" : params.get("rollMode") === "DIS" ? "DIS" : "";
+  let criticalMarker;
   let creature;
   let request = 0;
   let edited;
@@ -604,23 +770,9 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
   for (const tab of pages) tab.addEventListener("click", () => selectPage(tab.dataset.creaturePage));
 
 
-  const markMode = (mode) => {
-    mark = mode;
-    get("creature-adv").setAttribute("aria-pressed", String(mark === "ADV"));
-    get("creature-dis").setAttribute("aria-pressed", String(mark === "DIS"));
-  };
-  markMode(mark);
-  if (params.has("bonus")) bonusInput.value = params.get("bonus");
   for (const mode of ["ADV", "DIS"]) {
     const control = get(`creature-${mode.toLowerCase()}`);
-    control.addEventListener("click", () => {
-      markMode(mode);
-      performRoll("2d20", mode, mode);
-    });
-    control.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      if (mark === mode) markMode("");
-    });
+    control.addEventListener("click", () => performRoll("2d20", mode, mode));
   }
   const setCollapsed = (collapsed) => {
     content.hidden = collapsed;
@@ -650,15 +802,26 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
   get("creature-close").addEventListener("click", () => OBR.popover.close(id).catch(console.error));
   bindDrag(document.querySelector("#bestiary-window header"), () => ({
     ...(savedId ? { creature: savedId } : { query, match: matches.value }),
-    expandedHeight, collapsed: Number(content.hidden), bonus: bonusInput.value,
-    rollMode: mark, scroll: content.hidden ? scroll : content.scrollTop
+    expandedHeight, collapsed: Number(content.hidden), scroll: content.hidden ? scroll : content.scrollTop
   }), () => report("Okno se nepodařilo přesunout."));
 
-  const performRoll = async (formula, label, mode) => {
+  const performRoll = async (formula, label, mode, actionMarker) => {
     if (!creature) return;
-    const extra = bonusInput.value === "" && !bonusInput.validity.badInput ? 0 : bonusInput.valueAsNumber;
     try {
-      const result = creatureRoll(formula, extra, mode);
+      const parsed = parseDiceFormula(formula);
+      const result = rollDice(parsed, mode);
+      if (actionMarker) {
+        if (criticalMarker) {
+          criticalMarker.hidden = true;
+          criticalMarker = undefined;
+          result.total += result.total - parsed.bonus;
+          result.detail += " · kostky ×2";
+        }
+        if (parsed.dice.size === 1 && parsed.dice.get(20) === 1 && result.groups[0].values[0] === 20) {
+          actionMarker.hidden = false;
+          criticalMarker = actionMarker;
+        }
+      }
       const name = `${creature.name} · ${label}`;
       const total = document.createElement("strong");
       total.className = "dice-total";
@@ -706,13 +869,22 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
     const special = get("creature-special");
     const rolls = get("creature-rolls");
     for (const element of [stats, skills, actions, special, rolls]) element.replaceChildren();
+    criticalMarker = undefined;
     resultOutput.textContent = "";
     const used = new Set();
 
-    const addRoll = (parent, roll, caption = roll.label) => {
+    const addRoll = (parent, roll, caption = roll.label, isAction = false) => {
       used.add(roll);
-      const control = button(parent, `${caption} ${roll.formula}`, () => performRoll(roll.formula, roll.label, mark));
-      return control;
+      const target = isAction ? document.createElement("span") : parent;
+      const marker = isAction ? document.createElement("span") : undefined;
+      button(target, `${caption} ${roll.formula}`, () => performRoll(roll.formula, roll.label, "", marker));
+      if (marker) {
+        marker.className = "critical-hit";
+        marker.textContent = "Kritický zásah";
+        marker.hidden = true;
+        target.append(marker);
+        parent.append(target);
+      }
     };
 
     for (const ability of ABILITIES) {
@@ -754,13 +926,13 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
         }
         if (entry.label) {
           for (const roll of next.rolls.filter(({ label }) => label.startsWith(entry.label + " · "))) {
-            addRoll(block, roll, roll.label.slice(entry.label.length + 3));
+            addRoll(block, roll, roll.label.slice(entry.label.length + 3), target === actions);
           }
         }
         target.append(block);
       }
     }
-    for (const roll of next.rolls.filter((entry) => !used.has(entry))) addRoll(rolls, roll);
+    for (const roll of next.rolls.filter((entry) => !used.has(entry))) addRoll(rolls, roll, roll.label, true);
     if (!skills.childElementCount) skills.textContent = "Bez uvedených dovedností.";
     if (!special.childElementCount) special.textContent = "Bez zvláštních vlastností.";
     source.hidden = !next.hash;
@@ -796,7 +968,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
     name.required = true;
     name.maxLength = 100;
     const details = new Map(edited.facts);
-    for (const label of ["AC", "HP", "Rychlost", "Velikost", "Typ", "Přesvědčení"]) {
+    for (const label of EDITABLE_FACTS) {
       if (!details.has(label)) details.set(label, "");
     }
     const facts = [...details].map(([label, value]) => [label, field(editFields, label, value)]);
@@ -810,21 +982,25 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
       input.max = "30";
       return [key, input];
     });
-    const sections = edited.sections.map(({ title, entries }) => {
+    const sectionList = [...edited.sections];
+    for (const title of [...SECTIONS.map(([, title]) => title), "Sesílání kouzel"]) {
+      if (!sectionList.some((section) => section.title === title)) sectionList.push({ title, entries: [] });
+    }
+    const sections = sectionList.map(({ title, entries }) => {
       const group = document.createElement("fieldset");
       const legend = document.createElement("legend");
       legend.textContent = title;
       group.append(legend);
       editFields.append(group);
-      return { title, entries: entries.map(({ label, lines }) => ({
+      return { title, entries: (entries.length ? entries : [{ lines: [] }]).map(({ label, lines }) => ({
         name: field(group, "Název", label),
         body: field(group, "Popis", lines.join("\n"), true)
       })) };
     });
     const newAction = field(editFields, "Nová akce – název", "");
     const newDescription = field(editFields, "Nová akce – popis", "", true);
-    const rolls = field(editFields, "Hody (Název = 1d20+5, jeden na řádek)",
-      edited.rolls.map(({ label, formula }) => `${label} = ${formula}`).join("\n"), true);
+    const rolls = field(editFields, "Hody (např. STR, test = 1d20-1, jeden na řádek)",
+      edited.rolls.map(({ label, formula }) => `${displayedRoll(label)} = ${formula}`).join("\n"), true);
     readDraft = () => {
       const title = name.value.trim();
       if (!title) throw new Error("Zadej název příšery.");
@@ -844,7 +1020,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
       }
       const updatedRolls = rolls.value.split(/\r?\n/).filter((line) => line.trim()).map((line) => {
         const separator = line.indexOf("=");
-        const label = line.slice(0, separator).trim();
+        const label = rollLabel(line.slice(0, separator).trim());
         let formula = line.slice(separator + 1).replace(/\s/g, "");
         if (separator <= 0 || !label) throw new Error("Každý hod zapiš ve formátu Název = 1d20+5.");
         const defaultRoll = /^(STR|DEX|CON|INT|WIS|CHA) · (test|záchrana)$/.exec(label);
@@ -860,8 +1036,13 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
         parseDiceFormula(formula);
         return { label, formula };
       });
-      return { ...edited, name: title, stats, sections: actions, rolls: updatedRolls,
-        facts: facts.map(([label, input]) => [label, input.value.trim()]).filter(([, value]) => value) };
+      const currentFacts = new Map(facts.map(([label, input]) => [label, input.value.trim()]).filter(([, value]) => value));
+      const changed = new Map(["Dovednosti", "Záchrany"].filter((label) =>
+        currentFacts.get(label) !== details.get(label)).map((label) => [label, currentFacts.get(label)]));
+      const initiative = currentFacts.get("Bonus iniciativy");
+      return { ...edited, name: title, stats, sections: actions, rolls: updateModifierRolls(updatedRolls, changed),
+        initiativeBonus: initiative && /^[+-]?\d+$/.test(initiative) ? Number(initiative) : edited.initiativeBonus,
+        facts: [...currentFacts] };
     };
     card.hidden = true;
     editor.hidden = false;
@@ -870,8 +1051,32 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
     name.focus();
   });
   get("creature-edit-cancel").addEventListener("click", () => {
+    if (params.get("edit") === "1") {
+      OBR.popover.close(id).catch(console.error);
+      return;
+    }
     closeEditor();
     report("");
+  });
+  const editorWindowButton = get("creature-edit-window");
+  editorWindowButton.hidden = !openEditor || params.get("edit") === "1";
+  editorWindowButton.addEventListener("click", async () => {
+    if (!edited || !openEditor) return;
+    const draftId = crypto.randomUUID();
+    const key = EDIT_DRAFT_PREFIX + draftId;
+    try {
+      localStorage.setItem(key, JSON.stringify({
+        creatureId: savedId, base: edited,
+        values: [...editFields.querySelectorAll("input,textarea")].map((input) => input.value)
+      }));
+      await openEditor({ creature: savedId, edit: "1", draft: draftId });
+      closeEditor();
+      report("");
+    } catch (error) {
+      try { localStorage.removeItem(key); } catch { /* Storage may be disabled. */ }
+      console.error(error);
+      report("Editor se nepodařilo otevřít v novém okně.");
+    }
   });
   editor.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -887,6 +1092,10 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
       if ((updated.hash || updated.almanacSlug) && JSON.stringify(updated) !== JSON.stringify(edited)) updated.customized = true;
       library[index] = updated;
       localStorage.setItem(key, JSON.stringify(library));
+      if (params.get("edit") === "1") {
+        OBR.popover.close(id).catch(console.error);
+        return;
+      }
       closeEditor();
       render(updated);
       report("Změny příšery jsou uložené.");
@@ -909,7 +1118,28 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
   });
   if (savedId) {
     const saved = readLibrary(key).find(({ id }) => id === savedId);
-    if (saved) render(saved);
+    if (saved) {
+      render(saved);
+      if (params.get("edit") === "1") {
+        edit.click();
+        const draftKey = EDIT_DRAFT_PREFIX + params.get("draft");
+        try {
+          const draft = JSON.parse(localStorage.getItem(draftKey));
+          if (draft?.creatureId === savedId && Array.isArray(draft.values)) {
+            if (JSON.stringify(draft.base) !== JSON.stringify(saved)) {
+              report("Příšera byla mezitím změněna. Editor zobrazuje aktuální údaje.");
+            } else {
+              [...editFields.querySelectorAll("input,textarea")].forEach((input, index) => {
+                if (typeof draft.values[index] === "string") input.value = draft.values[index];
+              });
+            }
+          }
+          localStorage.removeItem(draftKey);
+        } catch (error) {
+          console.error(error);
+        }
+      }
+    }
     else report("Tato příšera v místním bestiáři chybí.");
     window.addEventListener("storage", (event) => {
       if ((event.key !== key && event.key !== null) || edited) return;

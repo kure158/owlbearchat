@@ -15,6 +15,8 @@ const pages = new Map([
   ["/roll.html", ["roll.html", html]],
   ["/dice.js", ["dice.js", javascript]],
   ["/bestiary.js", ["bestiary.js", javascript]],
+  ["/sounds/typico.mp3", ["sounds/typico.mp3", "audio/mpeg"]],
+  ["/sounds/typico.mov", ["sounds/typico.mov", "audio/quicktime"]],
   ["/chess-game.js", ["chess-game.js", javascript]],
   ["/vendor/chess.mjs", ["vendor/chess.mjs", javascript]],
   ["/vendor/owlbear-sdk.mjs", ["vendor/owlbear-sdk.mjs", javascript]],
