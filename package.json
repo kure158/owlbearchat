@@ -1,0 +1,11 @@
+{
+  "name": "owlbear-chat-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node relay.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  }
+}

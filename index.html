@@ -80,6 +80,11 @@
 
     .panel-header [role="tablist"] { display: flex; gap: 4px; }
     .panel-header [aria-selected="true"] { border-color: var(--accent); background: var(--surface-2); }
+    #mobile-host { font-size: 0.8rem; }
+    #mobile-host :is(form, label, input) { display: block; width: 100%; }
+    #mobile-host :is(label, input, button) { margin-top: 4px; }
+    #mobile-host [hidden] { display: none; }
+    #mobile-status:empty { display: none; }
     #dice-tab-panel { flex-shrink: 0; font-size: 0.76rem; }
     .dice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
     .dice-controls button[aria-pressed="true"] { border-color: var(--accent); background: #352c46; color: #dec9f6; }
@@ -575,6 +580,18 @@
     </div>
 
     <p id="status" role="status" hidden></p>
+    <details id="mobile-host" hidden>
+      <summary>Mobilní chat</summary>
+      <form id="mobile-host-form">
+        <label for="mobile-address">Adresa serveru</label>
+        <input id="mobile-address" type="url" placeholder="https://chat.example.com" required />
+        <button id="mobile-start" type="submit">Vytvořit pozvánku</button>
+        <button id="mobile-stop" type="button" hidden>Ukončit spojení</button>
+      </form>
+      <input id="mobile-invite" aria-label="Odkaz do mobilního chatu" readonly hidden />
+      <button id="mobile-copy" type="button" hidden>Zkopírovat odkaz</button>
+      <p id="mobile-status" role="status"></p>
+    </details>
     </section>
     <section id="dice-tab-panel" role="tabpanel" aria-labelledby="dice-tab" tabindex="0" hidden>
       <output id="dice-latest" aria-live="polite" hidden></output>
@@ -720,6 +737,7 @@
   <script type="module">
     import OBR from "https://esm.sh/@owlbear-rodeo/sdk";
     import { dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
+    import { initMobileControls, initMobileHost } from "./mobile-host.js";
 
     const META_KEY = "com.custom.screenchat.activeMessages";
     const LAYOUT_CHANNEL = "com.custom.screenchat.layoutChanged";
@@ -800,6 +818,7 @@
       } else {
         initPopoverController();
         initDice(OBR);
+        initMobileControls(OBR, readStorage).catch(console.error);
       }
     });
 
@@ -963,11 +982,17 @@
         (message.duration === 0 || message.deliveredAt + message.duration > now));
     }
 
-    async function publishMessage(message) {
-      const metadata = await OBR.room.getMetadata();
-      const item = { ...message, id: crypto.randomUUID(), deliveredAt: Date.now() };
-      await OBR.room.setMetadata({ [META_KEY]: [...activeMessages(metadata), item] });
-      return item;
+    async function publishMessage(message, isConnected = () => true) {
+      const publish = async () => {
+        const metadata = await OBR.room.getMetadata();
+        if (!isConnected()) throw new Error("Chat connection closed");
+        const item = { ...message, id: crypto.randomUUID(), deliveredAt: Date.now() };
+        await OBR.room.setMetadata({ [META_KEY]: [...activeMessages(metadata), item] });
+        return item;
+      };
+      return navigator.locks
+        ? navigator.locks.request(`${META_KEY}.${OBR.room.id}`, publish)
+        : publish();
     }
 
     function chatMessages(metadata) {
@@ -1072,6 +1097,7 @@
 
     async function initBackground() {
       listenForDiceRolls(OBR);
+      initMobileHost(OBR, publishMessage, chatMessages).catch(console.error);
       const movingWindows = new Set();
       OBR.broadcast.onMessage(SPELL_MOVE_CHANNEL, async ({ data }) => {
         if (!data || movingWindows.has(data.id)) return;
