@@ -70,12 +70,16 @@ export function rollDice({ dice, bonus }, mode = "", random = crypto) {
   };
 }
 
-async function animateDice(container, { groups, total, mode }, combined) {
+function animationForRoll({ groups, mode }) {
   const advantage = mode ? groups.find(({ sides }) => sides === 20) : undefined;
-  const single = !combined && groups.length === 1 && groups[0].values.length === 1 ? groups[0] : undefined;
-  const values = advantage?.values ?? single?.values ?? [total];
+  const single = groups.length === 1 && groups[0].values.length === 1 ? groups[0] : undefined;
+  const values = advantage?.values ?? single?.values ?? ["Σ"];
   const keptIndex = advantage ? values.indexOf(advantage.kept) : -1;
   const sides = advantage?.sides ?? single?.sides;
+  return { values, keptIndex, sides };
+}
+
+async function animateDice(container, { values, keptIndex, sides }) {
   const dice = values.map(() => {
     const face = document.createElement("span");
     face.className = sides === 20 ? "pixel-die d20" : "pixel-die";
@@ -202,7 +206,6 @@ export function initDice(OBR) {
       history = [];
       renderHistory();
       get("dice-latest").hidden = true;
-      get("dice-animation").hidden = true;
       say("");
     } catch {
       say("Historii se nepodařilo smazat.");
@@ -220,9 +223,7 @@ export function initDice(OBR) {
         label: initiative ? `Iniciativa ${index + 1}` : label
       }));
       const latest = get("dice-latest");
-      latest.hidden = true;
       say("");
-      await animateDice(get("dice-animation"), results.at(-1), results.length > 1);
       history = [...rows.slice().reverse(), ...history].slice(0, 100);
       renderHistory();
       renderResult(latest, rows.at(-1));
@@ -233,7 +234,8 @@ export function initDice(OBR) {
           const sender = await OBR.player.getName();
           const event = {
             id: crypto.randomUUID(), sentAt: Date.now(),
-            sender, senderId: OBR.player.id, initiative, totals: rows.map(({ total }) => total)
+            sender, senderId: OBR.player.id, initiative, totals: rows.map(({ total }) => total),
+            animations: results.map(animationForRoll)
           };
           localNotices = localNotices.then(() => displayRolls(OBR, event)).catch(console.error);
           await OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "REMOTE" });
@@ -406,7 +408,7 @@ async function openDiceWindow(OBR, mode, params) {
   const [viewportWidth, viewportHeight] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
   const gap = 16;
   const width = Math.min(initiative ? 320 : 260, Math.max(1, viewportWidth - 2 * gap));
-  const height = Math.min(initiative ? 62 + params.rolls.split(",").length * 28 : 72,
+  const height = Math.min(initiative ? 62 + params.rolls.split(",").length * 28 : 108,
     Math.max(1, viewportHeight - 2 * gap));
   const id = initiative ? INITIATIVE_ID : `${TOAST_ID}.${crypto.randomUUID()}`;
   const url = new URL(window.location.href);
@@ -462,14 +464,15 @@ export function listenForDiceRolls(OBR) {
   OBR.broadcast.onMessage(ROLL_CHANNEL, ({ data }) => receive(data));
 }
 
-async function displayRolls(OBR, { sender, initiative, totals }, waitForReady) {
+async function displayRolls(OBR, { sender, initiative, totals, animations }, waitForReady) {
   const displayName = sender.slice(0, 80);
   for (const [index, total] of totals.entries()) {
     const label = initiative ? (totals.length > 1 ? `Iniciativa ${index + 1}` : "Iniciativa") : "Hod";
     try {
-      const id = await openDiceWindow(OBR, "dice-toast", { sender: displayName, total, label });
+      const animation = JSON.stringify(Array.isArray(animations) ? animations[index] ?? null : null);
+      const id = await openDiceWindow(OBR, "dice-toast", { sender: displayName, total, label, animation });
       if (waitForReady) await waitForReady(id);
-      await wait(TOAST_DURATION_MS);
+      await wait(TOAST_DURATION_MS + ROLL_ANIMATION_MS);
     } catch (error) {
       console.error(error);
       try {
@@ -483,17 +486,28 @@ async function displayRolls(OBR, { sender, initiative, totals }, waitForReady) {
   }
 }
 
+let toastReveal;
+
 export function initDiceWindow(OBR, mode, params, notifyReady = false) {
   const get = (id) => document.getElementById(id);
   if (mode === "dice-toast") {
     const toast = get("dice-toast");
-    toast.textContent = `${params.get("sender")} · ${params.get("label")}: ${params.get("total")}`;
-    toast.hidden = false;
+    if (!toastReveal) {
+      const result = get("dice-toast-result");
+      const heading = `${params.get("sender")} · ${params.get("label")}`;
+      result.textContent = heading;
+      toast.hidden = false;
+      toastReveal = animateDice(get("dice-animation"), readToastAnimation(params))
+        .then(() => { result.textContent = `${heading}: ${params.get("total")}`; });
+    }
     if (notifyReady) {
       const id = params.get("windowId");
       OBR.broadcast.sendMessage(TOAST_READY_CHANNEL, id, { destination: "LOCAL" })
         .catch(console.error);
-      setTimeout(() => OBR.popover.close(id).catch(console.error), TOAST_DURATION_MS);
+      toastReveal.then(async () => {
+        await wait(TOAST_DURATION_MS);
+        await OBR.popover.close(id);
+      }).catch(console.error);
     }
     return;
   }
@@ -545,4 +559,18 @@ export function initDiceWindow(OBR, mode, params, notifyReady = false) {
   get("initiative-close").addEventListener("click", () => {
     OBR.popover.close(INITIATIVE_ID).catch(console.error);
   });
+}
+
+function readToastAnimation(params) {
+  try {
+    const data = JSON.parse(params.get("animation"));
+    if (Array.isArray(data?.values) && data.values.length >= 1 && data.values.length <= 2 &&
+      SIDES.includes(data.sides) && data.values.every((value) =>
+        Number.isInteger(value) && value >= 1 && value <= data.sides)) {
+      return data;
+    }
+  } catch {
+    // Older versions and malformed notices use the combined-roll face.
+  }
+  return { values: ["Σ"], keptIndex: -1 };
 }

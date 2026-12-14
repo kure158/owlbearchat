@@ -555,7 +555,6 @@
     <p id="status" role="status" hidden></p>
     </section>
     <section id="dice-tab-panel" role="tabpanel" aria-labelledby="dice-tab" tabindex="0" hidden>
-      <div id="dice-animation" aria-hidden="true" hidden></div>
       <output id="dice-latest" aria-live="polite" hidden></output>
       <fieldset>
         <legend>Hod kostkami</legend>
@@ -652,7 +651,7 @@
         <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.11.5</p>
+      <p class="app-version">Verze 0.11.6</p>
     </div>
   </section>
 
@@ -679,7 +678,10 @@
     </header>
     <div id="dice-results-content"><ol id="initiative-results-list"></ol></div>
   </aside>
-  <aside id="dice-toast" hidden></aside>
+  <aside id="dice-toast" hidden>
+    <div id="dice-animation" aria-hidden="true" hidden></div>
+    <div id="dice-toast-result" role="status"></div>
+  </aside>
 
   <script type="module">
     import OBR from "https://esm.sh/@owlbear-rodeo/sdk";
