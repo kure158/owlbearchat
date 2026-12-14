@@ -118,6 +118,12 @@
     #bestiary-library li > :first-child { flex: 1; text-align: left; }
     .creature-custom { color: var(--muted); font-weight: 400; font-size: 0.85em; }
     #creature-edit-form fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 0; min-width: 0; }
+    #creature-edit-form fieldset { display: grid; gap: 7px; padding: 8px; }
+    #creature-edit-fields { gap: 12px; }
+    .creature-edit-entry { display: grid; gap: 5px; background: var(--surface-2); border-radius: 6px; padding: 7px; }
+    .stat-heading-actions { color: #ffc386; }
+    .stat-heading-traits { color: #98ded3; }
+    .stat-heading-bonus { color: #d3b1ff; }
     #creature-edit-form textarea { resize: vertical; height: auto; max-height: none; }
     #creature-edit-form[hidden] { display: none; }
     html.bestiary-window, html.bestiary-window body { background: transparent; color-scheme: only light; }
@@ -875,7 +881,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.9</p>
+      <p class="app-version">Verze 0.12.10</p>
       </div>
     </div>
   </section>
@@ -950,7 +956,7 @@
 
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
-    import { initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.9";
+    import { initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.10";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -964,7 +970,7 @@
     const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
       bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID,
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.9";
+    const APP_VERSION = "0.12.10";
     const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
