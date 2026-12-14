@@ -80,7 +80,28 @@
 
     .panel-header [role="tablist"] { display: flex; gap: 4px; }
     .panel-header [aria-selected="true"] { border-color: var(--accent); background: var(--surface-2); }
-    #dice-tab-panel { color: var(--muted); font-size: 0.84rem; }
+    #dice-tab-panel { font-size: 0.76rem; }
+    .dice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .dice-controls button[aria-pressed="true"] { border-color: var(--accent); }
+    .dice-controls input[type="number"] { width: 65px; flex: none; }
+    #dice-tab-panel fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; padding: 6px; }
+    #dice-tab-panel label { display: inline-flex; gap: 4px; align-items: center; }
+    #dice-tab-panel input:not([type="number"]) {
+      width: 100%; padding: 5px 8px; border: 1px solid var(--border);
+      border-radius: 6px; background: var(--surface); color: var(--text);
+    }
+    #dice-tab-panel ol, #dice-results ol { margin: 5px 0; padding-left: 22px; }
+    #dice-tab-panel li { margin-bottom: 4px; overflow-wrap: anywhere; }
+    #dice-status { min-height: 1.15em; margin: 5px 0; }
+    #dice-results { height: 100%; overflow-y: auto; scrollbar-width: none; }
+    #dice-results:not([hidden]) { display: flex; flex-direction: column; }
+    #dice-results header {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 5px; flex: 0 0 48px; padding: 5px 10px; background: var(--bg);
+    }
+    #dice-results-content { background: var(--bg); padding: 5px 10px; }
+    #dice-toast { margin: 3px; padding: 8px; background: var(--surface); border-radius: 8px; overflow-wrap: anywhere; }
+    html.dice-window, html.dice-window body { background: transparent; color-scheme: only light; }
     .trash-icon {
       width: 15px;
       height: 15px;
@@ -500,7 +521,45 @@
     <p id="status" role="status" hidden></p>
     </section>
     <section id="dice-tab-panel" role="tabpanel" aria-labelledby="dice-tab" tabindex="0" hidden>
-      Hody kostkami zatím nejsou dostupné.
+      <fieldset>
+        <legend>Hod kostkami</legend>
+        <div class="dice-controls" id="dice-types"></div>
+        <p><output id="dice-formula">Vyber kostky</output></p>
+        <div class="dice-controls">
+          <label>Bonus <input id="dice-bonus" type="number" step="1" value="0" /></label>
+          <button type="button" id="dice-adv" aria-pressed="false" title="Výhoda: vyšší ze dvou d20">ADV</button>
+          <button type="button" id="dice-dis" aria-pressed="false" title="Nevýhoda: nižší ze dvou d20">DIS</button>
+        </div>
+        <div class="dice-controls">
+          <button type="button" id="dice-roll">Hodit</button>
+          <button type="button" id="dice-reset">Vymazat výběr</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Iniciativa</legend>
+        <div class="dice-controls">
+          <label>Bonus <input id="initiative-bonus" type="number" step="1" value="0" /></label>
+          <span id="initiative-count-row" hidden><label>Počet <input id="initiative-count" type="number" min="1" max="50" step="1" value="1" /></label></span>
+          <button type="button" id="initiative-roll">Hodit iniciativu</button>
+        </div>
+      </fieldset>
+      <details>
+        <summary>Presety hodů a útoků</summary>
+        <form id="dice-preset-form">
+          <div class="field"><label for="preset-name">Název</label><input id="preset-name" required maxlength="60" placeholder="Útok mečem" /></div>
+          <div class="field"><label for="preset-formula">Výraz</label><input id="preset-formula" required maxlength="200" placeholder="2d10+5+2" /></div>
+          <div class="dice-controls">
+            <label>Typ <select id="preset-type"><option value="roll">Hod</option><option value="attack">Útok</option></select></label>
+            <button type="submit">Uložit</button>
+          </div>
+        </form>
+        <ol id="dice-presets"></ol>
+      </details>
+      <p id="dice-status" role="status"></p>
+      <details open>
+        <summary>Moje hody</summary>
+        <ol id="dice-history"></ol>
+      </details>
     </section>
   </div>
 
@@ -550,7 +609,7 @@
         <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.10.1</p>
+      <p class="app-version">Verze 0.11.0</p>
     </div>
   </section>
 
@@ -567,8 +626,21 @@
     </div>
   </div>
 
+  <aside id="dice-results" hidden aria-label="Výsledky iniciativy">
+    <header>
+      <strong>Iniciativa</strong>
+      <div>
+        <button type="button" id="initiative-toggle" aria-label="Sbalit výsledky" aria-controls="dice-results-content" aria-expanded="true">_</button>
+        <button type="button" id="initiative-close" aria-label="Zavřít výsledky">×</button>
+      </div>
+    </header>
+    <div id="dice-results-content"><ol id="initiative-results-list"></ol></div>
+  </aside>
+  <aside id="dice-toast" hidden></aside>
+
   <script type="module">
     import OBR from "https://esm.sh/@owlbear-rodeo/sdk";
+    import { initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
 
     const META_KEY = "com.custom.screenchat.activeMessages";
     const LAYOUT_CHANNEL = "com.custom.screenchat.layoutChanged";
@@ -604,6 +676,10 @@
       document.getElementById("popover-ui").style.display = "none";
       document.getElementById("settings-ui").hidden = false;
     }
+    if (mode === "initiative" || mode === "dice-toast") {
+      document.documentElement.classList.add("dice-window");
+      document.getElementById("popover-ui").style.display = "none";
+    }
 
     OBR.onReady(() => {
       if (mode === "overlay") {
@@ -612,8 +688,11 @@
         initBackground().catch(console.error);
       } else if (mode === "settings") {
         initSettings();
+      } else if (mode === "initiative" || mode === "dice-toast") {
+        initDiceWindow(OBR, mode, urlParams);
       } else {
         initPopoverController();
+        initDice(OBR);
       }
     });
 
@@ -875,6 +954,7 @@
     }
 
     async function initBackground() {
+      listenForDiceRolls(OBR);
       const movingWindows = new Set();
       OBR.broadcast.onMessage(SPELL_MOVE_CHANNEL, async ({ data }) => {
         if (!data || movingWindows.has(data.id)) return;
