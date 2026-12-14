@@ -308,10 +308,16 @@
       mask: url("icons/save.svg") center / contain no-repeat;
     }
 
-    #doom-ui:not([hidden]) { display: flex; flex-direction: column; height: 100%; }
-    #doom-ui header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; }
-    #doom-ui header a { margin-left: auto; color: var(--accent); font-size: 0.76rem; }
-    #doom-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #000; }
+    html.game-window, html.game-window body { background: transparent; color-scheme: only light; }
+    #game-ui:not([hidden]) { display: flex; flex-direction: column; height: 100%; }
+    #game-ui header {
+      display: flex; flex: 0 0 48px; align-items: center; gap: 6px; padding: 0 8px;
+      background: var(--bg); cursor: grab; touch-action: none; user-select: none;
+    }
+    #game-ui header.dragging { cursor: grabbing; }
+    #game-ui header a { margin-left: auto; color: var(--accent); font-size: 0.76rem; }
+    #game-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #game-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #000; }
 
     .settings-grid {
       display: grid;
@@ -669,17 +675,18 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.11.8</p>
+      <p class="app-version">Verze 0.11.9</p>
     </div>
   </section>
 
-  <section id="doom-ui" aria-label="DOOM" hidden>
+  <section id="game-ui" aria-labelledby="game-title" hidden>
     <header>
-      <strong>DOOM</strong>
-      <a href="https://archive.org/embed/msdos_DOOM_1993" target="_blank" rel="noopener noreferrer">Otevřít samostatně</a>
-      <button type="button" id="doom-close-btn" aria-label="Zavřít DOOM">×</button>
+      <strong id="game-title"></strong>
+      <a id="game-link" target="_blank" rel="noopener noreferrer">Otevřít samostatně</a>
+      <button type="button" id="game-toggle" aria-label="Sbalit hru" title="Sbalit hru" aria-controls="game-frame" aria-expanded="true">_</button>
+      <button type="button" id="game-close-btn" aria-label="Zavřít hru" title="Zavřít hru">×</button>
     </header>
-    <iframe id="doom-frame" title="DOOM v Internet Archive" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allowfullscreen></iframe>
+    <iframe id="game-frame" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allowfullscreen></iframe>
   </section>
 
   <!-- =========================================
@@ -720,8 +727,13 @@
     const OVERLAY_ERROR_CHANNEL = "com.custom.screenchat.overlayError";
     const OVERLAY_ID = "com.custom.screenchat.feed";
     const SETTINGS_ID = "com.custom.screenchat.settings";
-    const DOOM_ID = "com.custom.screenchat.doom";
-    const DOOM_EMBED_URL = "https://archive.org/embed/msdos_DOOM_1993";
+    const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
+    const GAME_BAR_HEIGHT = 48;
+    const GAMES = {
+      doom: { name: "DOOM", url: "https://archive.org/embed/msdos_DOOM_1993", width: 780, height: 560 },
+      mario: { name: "Super Mario Bros.", url: "https://retrogamespace.com/games/super-mario-bros", width: 780, height: 560 },
+      flappy: { name: "Flappy Bird", url: "https://nolanjp.github.io/flappybird-web/", width: 420, height: 560 }
+    };
     const LAYOUT_KEY = "obr_screenchat_layout_v3";
     const BACKUP_FORMAT = "owlbear-screen-chat";
     const BACKUP_VERSION = 1;
@@ -753,10 +765,18 @@
       document.getElementById("popover-ui").style.display = "none";
       document.getElementById("settings-ui").hidden = false;
     }
-    if (mode === "doom") {
+    const gameKey = urlParams.get("game");
+    const game = mode === "game" && Object.hasOwn(GAMES, gameKey) ? GAMES[gameKey] : null;
+    if (game) {
+      document.documentElement.classList.add("game-window");
       document.getElementById("popover-ui").style.display = "none";
-      document.getElementById("doom-ui").hidden = false;
-      document.getElementById("doom-frame").src = DOOM_EMBED_URL;
+      document.getElementById("game-ui").hidden = false;
+      document.getElementById("game-title").textContent = game.name;
+      document.getElementById("game-link").href = game.url;
+      const frame = document.getElementById("game-frame");
+      frame.title = game.name;
+      frame.hidden = urlParams.get("collapsed") === "1";
+      frame.src = game.url;
     }
     if (mode === "initiative" || mode === "dice-toast") {
       document.documentElement.classList.add("dice-window");
@@ -771,10 +791,8 @@
         initBackground().catch(console.error);
       } else if (mode === "settings") {
         initSettings();
-      } else if (mode === "doom") {
-        document.getElementById("doom-close-btn").addEventListener("click", () => {
-          OBR.popover.close(DOOM_ID).catch(console.error);
-        });
+      } else if (game) {
+        initGameWindow(gameKey);
       } else if (mode === "initiative") {
         initDiceWindow(OBR, mode, urlParams);
       } else if (mode === "dice-toast") {
@@ -1061,10 +1079,17 @@
         const spellPage = new URL("spell.html", window.location.href);
         const settingsPage = new URL(window.location.href);
         settingsPage.search = "?mode=settings";
-        const valid = [next, previous].every((options) => id === SETTINGS_ID
-          ? options?.id === SETTINGS_ID && options.url?.startsWith(settingsPage.href + "&")
-          : options?.id?.startsWith("com.custom.screenchat.spell.") &&
-            options.url?.startsWith(spellPage.href + "?"));
+        const gamePage = new URL(window.location.href);
+        gamePage.search = "?mode=game";
+        const valid = [next, previous].every((options) => {
+          if (id === SETTINGS_ID) return options?.id === SETTINGS_ID && options.url?.startsWith(settingsPage.href + "&");
+          if (typeof id === "string" && id.startsWith(GAME_WINDOW_PREFIX)) {
+            return options?.id === id && options.url?.startsWith(gamePage.href + "&") &&
+              new URL(options.url).searchParams.get("game") === id.slice(GAME_WINDOW_PREFIX.length);
+          }
+          return options?.id?.startsWith("com.custom.screenchat.spell.") &&
+            options.url?.startsWith(spellPage.href + "?");
+        });
         if (!valid || previous.id !== id) return;
 
         movingWindows.add(id);
@@ -1193,25 +1218,108 @@
       spellWindowOffset = (spellWindowOffset + 1) % 5;
     }
 
-    async function openDoom() {
+    async function openGame(key) {
       const [viewportWidth, viewportHeight] = await Promise.all([
         OBR.viewport.getWidth(),
         OBR.viewport.getHeight()
       ]);
-      const width = Math.min(780, Math.max(1, viewportWidth - 32));
-      const height = Math.min(560, Math.max(1, viewportHeight - 32));
+      const game = GAMES[key];
+      const width = Math.min(game.width, Math.max(1, viewportWidth - 32));
+      const height = Math.min(game.height, Math.max(1, viewportHeight - 32));
+      await OBR.popover.open(gameWindowOptions(key, width, height,
+        (viewportWidth - width) / 2, (viewportHeight - height) / 2, false));
+    }
+
+    function gameWindowOptions(key, width, expandedHeight, left, top, collapsed) {
       const url = new URL(window.location.href);
-      url.search = "?mode=doom";
-      await OBR.popover.open({
-        id: DOOM_ID,
+      url.search = new URLSearchParams({
+        mode: "game", game: key, width, height: expandedHeight, left, top, collapsed: Number(collapsed)
+      });
+      return {
+        id: GAME_WINDOW_PREFIX + key,
         url: url.href,
         width,
-        height,
+        height: collapsed ? Math.min(GAME_BAR_HEIGHT, expandedHeight) : expandedHeight,
         anchorReference: "POSITION",
-        anchorPosition: { left: (viewportWidth - width) / 2, top: (viewportHeight - height) / 2 },
+        anchorPosition: { left, top },
         transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
         hidePaper: true,
         disableClickAway: true
+      };
+    }
+
+    function initGameWindow(key) {
+      const id = GAME_WINDOW_PREFIX + key;
+      const frame = document.getElementById("game-frame");
+      const toggle = document.getElementById("game-toggle");
+      const header = document.querySelector("#game-ui header");
+      const width = Number(urlParams.get("width")) || window.innerWidth;
+      const height = Number(urlParams.get("height")) || window.innerHeight;
+      const originalLeft = Number(urlParams.get("left"));
+      const originalTop = Number(urlParams.get("top"));
+      let drag;
+      let busy = false;
+      const renderCollapsed = (collapsed) => {
+        frame.hidden = collapsed;
+        const label = collapsed ? "Rozbalit hru" : "Sbalit hru";
+        toggle.title = label;
+        toggle.setAttribute("aria-label", label);
+        toggle.setAttribute("aria-expanded", String(!collapsed));
+      };
+      renderCollapsed(frame.hidden);
+      toggle.addEventListener("click", async () => {
+        if (busy) return;
+        busy = true;
+        try {
+          const collapsed = !frame.hidden;
+          await OBR.popover.setHeight(id, collapsed ? Math.min(GAME_BAR_HEIGHT, height) : height);
+          renderCollapsed(collapsed);
+        } catch (error) {
+          console.error(error);
+        } finally {
+          busy = false;
+        }
+      });
+      document.getElementById("game-close-btn").addEventListener("click", () => {
+        if (!busy) OBR.popover.close(id).catch(console.error);
+      });
+
+      const clearDrag = () => {
+        drag = undefined;
+        header.classList.remove("dragging");
+      };
+      header.addEventListener("pointerdown", (event) => {
+        if (busy || drag || event.button !== 0 || event.target.closest("button, a")) return;
+        event.preventDefault();
+        header.setPointerCapture(event.pointerId);
+        drag = { id: event.pointerId, x: event.screenX, y: event.screenY };
+        header.classList.add("dragging");
+      });
+      header.addEventListener("pointercancel", clearDrag);
+      header.addEventListener("lostpointercapture", clearDrag);
+      header.addEventListener("pointerup", async (event) => {
+        if (drag?.id !== event.pointerId) return;
+        const dx = event.screenX - drag.x;
+        const dy = event.screenY - drag.y;
+        clearDrag();
+        if (Math.hypot(dx, dy) < 4) return;
+        busy = true;
+        try {
+          const [viewWidth, viewHeight] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
+          const left = Math.max(0, Math.min(originalLeft + dx, viewWidth - width));
+          // Leave enough room to expand the game at its new position.
+          const top = Math.max(0, Math.min(originalTop + dy, viewHeight - height));
+          if (left === originalLeft && top === originalTop) return;
+          await OBR.broadcast.sendMessage(SPELL_MOVE_CHANNEL, {
+            id,
+            next: gameWindowOptions(key, width, height, left, top, frame.hidden),
+            previous: gameWindowOptions(key, width, height, originalLeft, originalTop, frame.hidden)
+          }, { destination: "LOCAL" });
+        } catch (error) {
+          console.error(error);
+        } finally {
+          busy = false;
+        }
       });
     }
 
@@ -1608,8 +1716,8 @@
         const messageText = draft.text.trim();
         if (sending || !messageText) return;
         const spellCommand = fromInput && /^\/s(?:\s+(.*))?$/is.exec(messageText);
-        const doomCommand = fromInput && messageText.toLowerCase() === "/doom";
-        if (spellCommand || doomCommand) {
+        const gameCommand = fromInput && /^\/(doom|mario|flappy)$/i.exec(messageText);
+        if (spellCommand || gameCommand) {
           const query = (spellCommand?.[1] ?? "").trim().replace(/^"([^"]*)"$/, "$1").trim();
           if (spellCommand && !query) {
             showStatus("Napiš název kouzla, například /s firebolt.");
@@ -1619,12 +1727,12 @@
           sendButton.disabled = true;
           showStatus("");
           try {
-            if (doomCommand) await openDoom();
+            if (gameCommand) await openGame(gameCommand[1].toLowerCase());
             else await openSpellLookup(query);
             if (input.value === draft.text) clearInput();
           } catch (error) {
             console.error(error);
-            showStatus(doomCommand ? "Okno DOOM se nepodařilo otevřít."
+            showStatus(gameCommand ? "Okno hry se nepodařilo otevřít."
               : "Okno pro vyhledání kouzla se nepodařilo otevřít.");
           } finally {
             sending = false;
