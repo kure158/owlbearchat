@@ -10,7 +10,7 @@ function mobileMessage({ id, sender, text, color, duration, deliveredAt, questio
   return { id, sender, text, color, duration, deliveredAt, question, replyTo };
 }
 
-function relayOrigin(value) {
+export function relayOrigin(value) {
   try {
     const url = new URL(value);
     const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
@@ -242,7 +242,7 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
   connect();
 }
 
-export async function initMobileControls(OBR, readStorage) {
+export async function initMobileControls(OBR, readStorage, draftAddress) {
   const localConnectionId = await OBR.player.getConnectionId();
   const panel = document.getElementById("mobile-host");
   const address = document.getElementById("mobile-address");
@@ -252,9 +252,12 @@ export async function initMobileControls(OBR, readStorage) {
   const copy = document.getElementById("mobile-copy");
   const gmInvite = document.getElementById("mobile-gm-invite");
   const gmCopy = document.getElementById("mobile-gm-copy");
+  const inviteRow = document.getElementById("mobile-invite-row");
+  const gmInviteRow = document.getElementById("mobile-gm-invite-row");
   const status = document.getElementById("mobile-status");
   const storageKey = "com.custom.screenchat.mobileRelay";
-  address.value = readStorage(storageKey, "");
+  const savedAddress = readStorage(storageKey, address.defaultValue);
+  address.value = relayOrigin(draftAddress) ? draftAddress : savedAddress || address.defaultValue;
 
   const send = (type, options = {}) => OBR.broadcast.sendMessage(
     CONTROL_CHANNEL, { type, ...options }, { destination: "LOCAL" }
@@ -263,8 +266,6 @@ export async function initMobileControls(OBR, readStorage) {
     panel.hidden = role !== "GM";
     if (!panel.hidden) send("status");
   };
-  OBR.player.getRole().then(updateRole).catch(console.error);
-  OBR.player.onChange(({ role }) => updateRole(role));
   OBR.broadcast.onMessage(STATE_CHANNEL, ({ data, connectionId }) => {
     if (connectionId !== localConnectionId) return;
     const active = Boolean(data.connecting || data.invite);
@@ -274,13 +275,13 @@ export async function initMobileControls(OBR, readStorage) {
     start.textContent = data.configured ? "Připojit znovu" : "Vytvořit pozvánky";
     stop.hidden = !data.configured;
     invite.value = data.invite ?? "";
-    invite.hidden = !data.invite;
-    copy.hidden = !data.invite;
+    inviteRow.hidden = !data.invite;
     gmInvite.value = data.gmInvite ?? "";
-    gmInvite.hidden = !data.gmInvite;
-    gmCopy.hidden = !data.gmInvite;
+    gmInviteRow.hidden = !data.gmInvite;
     status.textContent = data.error ?? (data.connecting ? "Připojuji server…" : "");
   });
+  OBR.player.getRole().then(updateRole).catch(console.error);
+  OBR.player.onChange(({ role }) => updateRole(role));
   document.getElementById("mobile-host-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const value = address.value.trim();
@@ -290,13 +291,16 @@ export async function initMobileControls(OBR, readStorage) {
   stop.addEventListener("click", () => send("stop"));
   for (const [button, field] of [[copy, invite], [gmCopy, gmInvite]]) {
     button.addEventListener("click", async () => {
+      field.focus();
       field.select();
+      let copied = false;
       try {
         await navigator.clipboard.writeText(field.value);
-        status.textContent = "Pozvánka zkopírována.";
+        copied = true;
       } catch {
-        status.textContent = "Označený odkaz zkopíruj ručně.";
+        try { copied = document.execCommand("copy"); } catch {}
       }
+      status.textContent = copied ? "Pozvánka zkopírována." : "Označený odkaz zkopíruj ručně.";
     });
   }
 }

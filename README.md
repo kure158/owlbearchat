@@ -30,9 +30,11 @@ iniciativu a tlačítko pro skrytí všech zpráv z mapy.
 4. Zveřejni aktualizované soubory rozšíření na hostingu, ze kterého Owlbear Rodeo
    načítá `manifest.json`. Pokud je to GitHub Pages ze stejné větve, stačí počkat
    na dokončení publikace Pages. Potom znovu načti místnost Owlbearu.
-5. Jako GM otevři **Screen Chat → Mobilní chat**. Do pole **Adresa serveru**
-   vlož základní HTTPS adresu z Renderu a klikni na **Vytvořit pozvánky**.
-   Zkopíruj vygenerovaný odkaz, otevři ho na telefonu a vyzkoušej zprávu
+5. Jako GM otevři **Screen Chat** a klikni na ikonu telefonu vedle nastavení.
+   V plovoucím okně **Mobilní chat** je předvyplněná adresa
+   `https://owlbear-chat-relay.onrender.com/`. Pokud nasazuješ vlastní službu,
+   zadej její HTTPS adresu. Klikni na **Vytvořit pozvánky** a zkopíruj odkaz ikonou
+   vedle pole **Hráč** nebo **GM**. Otevři ho na telefonu a vyzkoušej zprávu
    a hod kostkou v obou směrech. Hráčům pošli hráčský odkaz. Odkaz pro GM
    umožňuje moderovat mapu, proto ho používej jen pro připojení GM.
 

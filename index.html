@@ -81,9 +81,26 @@
     .panel-header [role="tablist"] { display: flex; gap: 4px; }
     .panel-header [aria-selected="true"] { border-color: var(--accent); background: var(--surface-2); }
     #mobile-host { font-size: 0.8rem; }
-    #mobile-host :is(form, label, input) { display: block; width: 100%; }
-    #mobile-host :is(label, input, button) { margin-top: 4px; }
-    #mobile-host [hidden] { display: none; }
+    #mobile-host-form { display: grid; gap: 5px; margin: 8px 0; }
+    #mobile-host input {
+      width: 100%;
+      min-width: 0;
+      padding: 5px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+    }
+    .mobile-invite-row:not([hidden]) {
+      display: grid;
+      grid-template-columns: 2.7rem minmax(0, 1fr) auto;
+      gap: 6px;
+      align-items: center;
+      margin-top: 6px;
+    }
+    #mobile-host label { font-size: 0.74rem; color: var(--muted); }
+    #mobile-status { margin: 7px 0 0; color: var(--muted); font-size: 0.74rem; }
     #mobile-status:empty { display: none; }
     #dice-tab-panel { flex-shrink: 0; font-size: 0.76rem; }
     .dice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
@@ -301,8 +318,8 @@
       padding: 6px 8px;
     }
 
-    #settings-ui { padding: 10px; height: 100%; overflow-y: auto; scrollbar-width: none; }
-    #settings-ui::-webkit-scrollbar { display: none; }
+    :is(#settings-ui, #mobile-host) { padding: 10px; height: 100%; overflow-y: auto; scrollbar-width: none; }
+    :is(#settings-ui, #mobile-host)::-webkit-scrollbar { display: none; }
     .settings-heading { justify-content: space-between; cursor: grab; touch-action: none; user-select: none; }
     .settings-heading h1 { font-size: 0.95rem; margin: 0; }
     #apply-layout-btn[data-dirty="true"] { color: var(--danger); border-color: var(--danger); }
@@ -587,24 +604,11 @@
       </label>
       <button type="button" class="icon-button" id="question-btn" aria-pressed="false" title="Označit příští zprávu jako otázku" aria-label="Označit příští zprávu jako otázku"><img src="icons/circle-question-mark.svg" alt="" /></button>
       <button type="button" class="icon-button" id="settings-btn" title="Okno příchozích zpráv" aria-label="Okno příchozích zpráv"><img src="icons/settings.svg" alt="" /></button>
+      <button type="button" class="icon-button" id="mobile-invites-btn" title="Mobilní chat" aria-label="Mobilní chat" hidden><img src="icons/smartphone.svg" alt="" /></button>
       <button type="button" class="icon-button danger-btn" id="hide-all-btn" title="Skrýt všechny zprávy z mapy" aria-label="Skrýt všechny zprávy z mapy" hidden><span class="trash-icon" aria-hidden="true"></span></button>
     </div>
 
     <p id="status" role="status" hidden></p>
-    <details id="mobile-host" hidden>
-      <summary>Mobilní chat</summary>
-      <form id="mobile-host-form">
-        <label for="mobile-address">Adresa serveru</label>
-        <input id="mobile-address" type="url" placeholder="https://chat.example.com" required />
-        <button id="mobile-start" type="submit">Vytvořit pozvánky</button>
-        <button id="mobile-stop" type="button" hidden>Zrušit pozvánky</button>
-      </form>
-      <input id="mobile-invite" aria-label="Pozvánka pro hráče na mobil" readonly hidden />
-      <button id="mobile-copy" type="button" hidden>Zkopírovat odkaz pro hráče</button>
-      <input id="mobile-gm-invite" aria-label="Soukromá pozvánka pro GM na mobil" readonly hidden />
-      <button id="mobile-gm-copy" type="button" hidden>Zkopírovat soukromý odkaz pro GM</button>
-      <p id="mobile-status" role="status"></p>
-    </details>
     </section>
     <section id="dice-tab-panel" role="tabpanel" aria-labelledby="dice-tab" tabindex="0" hidden>
       <output id="dice-latest" aria-live="polite" hidden></output>
@@ -709,6 +713,34 @@
     </div>
   </section>
 
+  <section id="mobile-host" aria-labelledby="mobile-heading" hidden>
+    <div class="display-settings">
+      <div class="row settings-heading">
+        <h1 id="mobile-heading">Mobilní chat</h1>
+        <button type="button" id="close-mobile-invites" aria-label="Zavřít mobilní chat">×</button>
+      </div>
+      <form id="mobile-host-form">
+        <label for="mobile-address">Adresa serveru</label>
+        <input id="mobile-address" type="url" value="https://owlbear-chat-relay.onrender.com/" required />
+        <div class="row">
+          <button id="mobile-start" type="submit">Vytvořit pozvánky</button>
+          <button id="mobile-stop" type="button" hidden>Zrušit pozvánky</button>
+        </div>
+      </form>
+      <div class="mobile-invite-row" id="mobile-invite-row" hidden>
+        <label for="mobile-invite">Hráč</label>
+        <input id="mobile-invite" readonly />
+        <button id="mobile-copy" class="icon-button" type="button" title="Zkopírovat odkaz pro hráče" aria-label="Zkopírovat odkaz pro hráče"><img src="icons/copy.svg" alt="" /></button>
+      </div>
+      <div class="mobile-invite-row" id="mobile-gm-invite-row" hidden>
+        <label for="mobile-gm-invite">GM</label>
+        <input id="mobile-gm-invite" readonly />
+        <button id="mobile-gm-copy" class="icon-button" type="button" title="Zkopírovat soukromý odkaz pro GM" aria-label="Zkopírovat soukromý odkaz pro GM"><img src="icons/copy.svg" alt="" /></button>
+      </div>
+      <p id="mobile-status" role="status"></p>
+    </div>
+  </section>
+
   <section id="game-ui" aria-labelledby="game-title" hidden>
     <header>
       <strong id="game-title"></strong>
@@ -749,7 +781,7 @@
 
   <script type="module">
     import { dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
-    import { initMobileControls, initMobileHost } from "./mobile-host.js";
+    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
 
     const META_KEY = "com.custom.screenchat.activeMessages";
@@ -757,6 +789,8 @@
     const OVERLAY_ERROR_CHANNEL = "com.custom.screenchat.overlayError";
     const OVERLAY_ID = "com.custom.screenchat.feed";
     const SETTINGS_ID = "com.custom.screenchat.settings";
+    const MOBILE_INVITES_ID = "com.custom.screenchat.mobileInvites";
+    const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID };
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
     const GAME_BAR_HEIGHT = 48;
     const GAMES = {
@@ -801,6 +835,9 @@
       document.getElementById("popover-ui").style.display = "none";
       document.getElementById("settings-ui").hidden = false;
     }
+    if (mode === "mobile-invites") {
+      document.getElementById("popover-ui").style.display = "none";
+    }
     const gameKey = urlParams.get("game");
     const game = mode === "game" && Object.hasOwn(GAMES, gameKey) ? GAMES[gameKey] : null;
     if (game) {
@@ -827,6 +864,8 @@
         initBackground().catch(console.error);
       } else if (mode === "settings") {
         initSettings();
+      } else if (mode === "mobile-invites") {
+        if (!mobile) initMobileInviteWindow();
       } else if (game) {
         initGameWindow(gameKey);
       } else if (mode === "initiative") {
@@ -846,8 +885,6 @@
           };
           apply(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT));
           OBR.broadcast.onMessage(LAYOUT_CHANNEL, ({ data }) => apply(data));
-        } else {
-          initMobileControls(OBR, readStorage).catch(console.error);
         }
       }
     });
@@ -1039,11 +1076,11 @@
       return preview;
     }
 
-    function settingsWindowOptions(width, height, left, top, draft = {}) {
+    function panelWindowOptions(mode, width, height, left, top, draft = {}) {
       const url = new URL(window.location.href);
-      url.search = new URLSearchParams({ mode: "settings", left, top, ...draft });
+      url.search = new URLSearchParams({ mode, left, top, ...draft });
       return {
-        id: SETTINGS_ID,
+        id: PANEL_IDS[mode],
         url: url.href,
         width,
         height,
@@ -1055,16 +1092,53 @@
       };
     }
 
-    async function openSettings() {
+    async function openPanel(mode) {
       const [viewportWidth, viewportHeight] = await Promise.all([
         OBR.viewport.getWidth(),
         OBR.viewport.getHeight()
       ]);
       const width = Math.min(360, Math.max(1, viewportWidth - 32));
-      const height = Math.min(340, Math.max(1, viewportHeight - 32));
-      await OBR.popover.open(settingsWindowOptions(
-        width, height, (viewportWidth - width) / 2, (viewportHeight - height) / 2
+      const height = Math.min(mode === "settings" ? 340 : 260, Math.max(1, viewportHeight - 32));
+      await OBR.popover.open(panelWindowOptions(
+        mode, width, height, (viewportWidth - width) / 2, (viewportHeight - height) / 2
       ));
+    }
+
+    function initPanelDrag(mode, heading, readDraft, onError) {
+      if (mobile) return;
+      let drag;
+      heading.addEventListener("pointerdown", (event) => {
+        if (drag || event.button !== 0 || event.target.closest("button")) return;
+        heading.setPointerCapture(event.pointerId);
+        drag = { id: event.pointerId, x: event.screenX, y: event.screenY };
+      });
+      heading.addEventListener("lostpointercapture", () => { drag = undefined; });
+      heading.addEventListener("pointerup", async (event) => {
+        if (drag?.id !== event.pointerId) return;
+        const dx = event.screenX - drag.x;
+        const dy = event.screenY - drag.y;
+        drag = undefined;
+        if (Math.hypot(dx, dy) < 4) return;
+        const previousLeft = Number(urlParams.get("left"));
+        const previousTop = Number(urlParams.get("top"));
+        try {
+          const [viewWidth, viewHeight] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
+          const width = window.innerWidth;
+          const height = window.innerHeight;
+          const left = Math.max(0, Math.min(previousLeft + dx, viewWidth - width));
+          const top = Math.max(0, Math.min(previousTop + dy, viewHeight - height));
+          if (left === previousLeft && top === previousTop) return;
+          const draft = readDraft();
+          await OBR.broadcast.sendMessage(SPELL_MOVE_CHANNEL, {
+            id: PANEL_IDS[mode],
+            next: panelWindowOptions(mode, width, height, left, top, draft),
+            previous: panelWindowOptions(mode, width, height, previousLeft, previousTop, draft)
+          }, { destination: "LOCAL" });
+        } catch (error) {
+          console.error(error);
+          onError();
+        }
+      });
     }
 
     async function watchMetadata(onChange) {
@@ -1140,12 +1214,13 @@
         if (!data || movingWindows.has(data.id)) return;
         const { id, next, previous } = data;
         const spellPage = new URL("spell.html", window.location.href);
-        const settingsPage = new URL(window.location.href);
-        settingsPage.search = "?mode=settings";
+        const panelMode = Object.keys(PANEL_IDS).find((key) => PANEL_IDS[key] === id);
+        const panelPage = new URL(window.location.href);
+        if (panelMode) panelPage.search = new URLSearchParams({ mode: panelMode });
         const gamePage = new URL(window.location.href);
         gamePage.search = "?mode=game";
         const valid = [next, previous].every((options) => {
-          if (id === SETTINGS_ID) return options?.id === SETTINGS_ID && options.url?.startsWith(settingsPage.href + "&");
+          if (panelMode) return options?.id === id && options.url?.startsWith(panelPage.href + "&");
           if (typeof id === "string" && id.startsWith(GAME_WINDOW_PREFIX)) {
             return options?.id === id && options.url?.startsWith(gamePage.href + "&") &&
               new URL(options.url).searchParams.get("game") === id.slice(GAME_WINDOW_PREFIX.length);
@@ -1386,6 +1461,18 @@
       });
     }
 
+    function initMobileInviteWindow() {
+      const close = document.getElementById("close-mobile-invites");
+      const address = document.getElementById("mobile-address");
+      const status = document.getElementById("mobile-status");
+      close.addEventListener("click", () => OBR.popover.close(MOBILE_INVITES_ID).catch(console.error));
+      initMobileControls(OBR, readStorage, urlParams.get("relayAddress")).catch(console.error);
+      initPanelDrag("mobile-invites", close.parentElement, () => {
+        const relayAddress = address.value.trim();
+        return relayOrigin(relayAddress) ? { relayAddress } : {};
+      }, () => { status.textContent = "Okno mobilního chatu se nepodařilo přesunout."; });
+    }
+
     function initSettings() {
       if (mobile) document.querySelector(".settings-heading h1").textContent = "Vzhled chatu a záloha";
       const status = document.getElementById("settings-status");
@@ -1431,40 +1518,8 @@
         control.addEventListener("change", updateSaveButton);
       }
       updateSaveButton();
-      const heading = document.querySelector(".settings-heading");
-      let drag;
-      heading.addEventListener("pointerdown", (event) => {
-        if (drag || event.button !== 0 || event.target.closest("button")) return;
-        heading.setPointerCapture(event.pointerId);
-        drag = { id: event.pointerId, x: event.screenX, y: event.screenY };
-      });
-      heading.addEventListener("lostpointercapture", () => { drag = undefined; });
-      heading.addEventListener("pointerup", async (event) => {
-        if (drag?.id !== event.pointerId) return;
-        const dx = event.screenX - drag.x;
-        const dy = event.screenY - drag.y;
-        drag = undefined;
-        if (Math.hypot(dx, dy) < 4) return;
-        const previousLeft = Number(urlParams.get("left"));
-        const previousTop = Number(urlParams.get("top"));
-        try {
-          const [viewWidth, viewHeight] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
-          const width = window.innerWidth;
-          const height = window.innerHeight;
-          const left = Math.max(0, Math.min(previousLeft + dx, viewWidth - width));
-          const top = Math.max(0, Math.min(previousTop + dy, viewHeight - height));
-          if (left === previousLeft && top === previousTop) return;
-          const draft = readSettings();
-          await OBR.broadcast.sendMessage(SPELL_MOVE_CHANNEL, {
-            id: SETTINGS_ID,
-            next: settingsWindowOptions(width, height, left, top, draft),
-            previous: settingsWindowOptions(width, height, previousLeft, previousTop, draft)
-          }, { destination: "LOCAL" });
-        } catch (error) {
-          console.error(error);
-          showStatus("Nastavení se nepodařilo přesunout.");
-        }
-      });
+      initPanelDrag("settings", document.querySelector("#settings-ui .settings-heading"), readSettings,
+        () => showStatus("Nastavení se nepodařilo přesunout."));
       saveButton.addEventListener("click", async () => {
         const layout = normalizeLayout(readSettings());
         try {
@@ -1679,12 +1734,14 @@
         status.hidden = !message;
       };
       const hideAllButton = document.getElementById("hide-all-btn");
+      const mobileInvitesButton = document.getElementById("mobile-invites-btn");
       let role;
       const refreshModeration = watchTemporaryModeration(() => {
         hideAllButton.hidden = !canModerate(role);
       });
       const setRole = (currentRole) => {
         role = currentRole;
+        mobileInvitesButton.hidden = mobile || role !== "GM";
         refreshModeration();
       };
       OBR.player.getRole().then(setRole).catch(console.error);
@@ -1700,9 +1757,15 @@
         }
       });
       document.getElementById("settings-btn").addEventListener("click", () => {
-        openSettings().catch((error) => {
+        openPanel("settings").catch((error) => {
           console.error(error);
           showStatus("Nastavení se nepodařilo otevřít.");
+        });
+      });
+      mobileInvitesButton.addEventListener("click", () => {
+        openPanel("mobile-invites").catch((error) => {
+          console.error(error);
+          showStatus("Okno mobilního chatu se nepodařilo otevřít.");
         });
       });
 
