@@ -59,6 +59,7 @@
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 4px; border-bottom: 1px solid #3c3c4e; text-align: left; }
   </style>
+  <link rel="stylesheet" href="mobile.css" />
 </head>
 <body>
   <header>
@@ -79,10 +80,11 @@
     </main>
   </div>
   <script type="module">
-    import OBR from "https://esm.sh/@owlbear-rodeo/sdk";
-
     const dataUrl = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/spells/";
     const params = new URLSearchParams(location.search);
+    const mobile = params.get("mobile") === "1" && window.parent !== window;
+    const OBR = mobile ? window.parent.screenChatMobile : (await import("https://esm.sh/@owlbear-rodeo/sdk")).default;
+    if (mobile) document.documentElement.classList.add("mobile-window");
     const query = params.get("q") ?? "";
     const collapsedHeight = 56;
     const title = document.getElementById("title");

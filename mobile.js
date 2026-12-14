@@ -1,110 +1,205 @@
-const invite = location.hash.slice(1);
-const joinForm = document.getElementById("join");
-const nicknameInput = document.getElementById("nickname");
-const status = document.getElementById("status");
-const history = document.getElementById("history");
-const compose = document.getElementById("compose");
-const input = document.getElementById("message");
-const send = document.getElementById("send");
-const seen = new Set();
-const timeFormat = new Intl.DateTimeFormat("cs", { hour: "2-digit", minute: "2-digit" });
-const endpoint = new URL("/chat", location.href);
-endpoint.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-let socket;
-let draft;
-let nickname;
-let joined = false;
-let retryDelay = 1000;
+import { ROLL_CHANNEL } from "./mobile-protocol.js";
 
-function showMessages(messages) {
-  const atBottom = history.scrollHeight - history.scrollTop - history.clientHeight < 60;
-  for (const message of messages) {
-    if (!message || typeof message.id !== "string" || seen.has(message.id) ||
-        typeof message.text !== "string" || !Number.isFinite(message.deliveredAt) ||
-        Math.abs(message.deliveredAt) > 8640000000000000) continue;
-    seen.add(message.id);
-    const row = document.createElement("article");
-    const header = document.createElement("header");
-    const sender = document.createElement("strong");
-    const time = document.createElement("time");
-    const body = document.createElement("p");
-    sender.textContent = message.sender;
-    time.dateTime = new Date(message.deliveredAt).toISOString();
-    time.textContent = timeFormat.format(message.deliveredAt) + (message.question ? " · Otázka" : "");
-    body.textContent = message.text;
-    header.append(sender, time);
-    row.append(header);
-    if (message.replyTo) {
-      const reply = document.createElement("div");
-      reply.className = "reply";
-      reply.textContent = `↳ ${message.replyTo.sender}: ${message.replyTo.excerpt}`;
-      row.append(reply);
-    }
-    row.append(body);
-    history.append(row);
-  }
-  if (atBottom) history.scrollTop = history.scrollHeight;
-}
+export function mobileClient(metadataKey) {
+  const invite = location.hash.slice(1);
+  const form = document.getElementById("mobile-join");
+  const nicknameInput = document.getElementById("mobile-nickname");
+  const status = document.getElementById("mobile-connection");
+  const panel = document.getElementById("popover-ui");
+  const connectButton = form.querySelector("button");
+  const endpoint = new URL("/chat", location.href);
+  endpoint.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  const updates = new Set();
+  const ready = new Set();
+  const listeners = new Map();
+  const requests = new Map();
+  const windows = new Map();
+  let socket;
+  let nickname;
+  let role = "PLAYER";
+  let joined = false;
+  let initialized = false;
+  let metadata = { [metadataKey]: [] };
+  let retryDelay = 1000;
 
-function connect() {
-  const connection = new WebSocket(endpoint);
-  socket = connection;
-  const timeout = setTimeout(() => connection.close(), 8000);
-  status.textContent = "Připojuji…";
-  connection.addEventListener("open", () => {
-    connection.send(JSON.stringify({ type: "join", invite, nickname }));
-  });
-  connection.addEventListener("message", ({ data }) => {
-    let message;
-    try { message = JSON.parse(data); } catch { return; }
-    if (message?.type === "joined") {
+  const setStatus = (text) => { status.textContent = text; };
+  const receive = (channel, data) => {
+    for (const listener of listeners.get(channel) ?? []) listener({ data });
+  };
+  const send = async (type, content) => {
+    if (!joined || socket?.readyState !== WebSocket.OPEN) throw new Error("Mobilní chat je odpojený.");
+    const requestId = crypto.randomUUID();
+    return new Promise((resolve, reject) => {
+      const finish = (error, item) => {
+        clearTimeout(timeout);
+        requests.delete(requestId);
+        if (error) reject(error);
+        else resolve(item);
+      };
+      const timeout = setTimeout(() => finish(new Error("Server nepotvrdil odeslání.")), 12000);
+      requests.set(requestId, finish);
+      try {
+        socket.send(JSON.stringify({ type, requestId, ...content }));
+      } catch (error) {
+        finish(error);
+      }
+    });
+  };
+
+  function connect() {
+    setStatus("Připojuji…");
+    connectButton.disabled = true;
+    const connection = new WebSocket(endpoint);
+    socket = connection;
+    let timeout = setTimeout(() => connection.close(), 90000);
+    connection.addEventListener("open", () => {
       clearTimeout(timeout);
-      joined = true;
-      retryDelay = 1000;
-      history.hidden = compose.hidden = false;
-      send.disabled = false;
-      status.textContent = `Připojeno jako ${nickname}`;
-    }
-    if ((message?.type === "joined" || message?.type === "messages") && Array.isArray(message.messages)) {
-      showMessages(message.messages);
-    }
-    if (message?.type === "result" && draft !== undefined) {
-      if (message.ok && input.value === draft) input.value = "";
-      status.textContent = message.ok ? `Připojeno jako ${nickname}` : "Odeslání se nepotvrdilo. Text zůstal rozepsaný.";
-      draft = undefined;
-      send.disabled = false;
-    }
-  });
-  connection.addEventListener("close", ({ code }) => {
-    clearTimeout(timeout);
-    draft = undefined;
-    send.disabled = true;
-    if (code === 4001) {
-      status.textContent = "Pozvánka už neplatí. Požádej GM o nový odkaz.";
-    } else if (joined && code !== 1008) {
-      status.textContent = "Spojení vypadlo. Zkouším se připojit znovu…";
-      setTimeout(connect, retryDelay);
-      retryDelay = Math.min(retryDelay * 2, 15000);
-    } else {
-      status.textContent = "Připojení se nepodařilo. Zkus to znovu.";
-      joinForm.hidden = false;
-    }
-  });
-}
+      timeout = setTimeout(() => connection.close(), 8000);
+      connection.send(JSON.stringify({ type: "join", invite, nickname }));
+    });
+    connection.addEventListener("message", ({ data }) => {
+      let event;
+      try { event = JSON.parse(data); } catch { return; }
+      if ((event?.type === "joined" || event?.type === "messages") && Array.isArray(event.messages)) {
+        metadata = { [metadataKey]: event.messages };
+        for (const update of updates) update(metadata);
+      }
+      if (event?.type === "joined") {
+        clearTimeout(timeout);
+        role = event.role === "GM" ? "GM" : "PLAYER";
+        joined = true;
+        retryDelay = 1000;
+        form.hidden = true;
+        panel.hidden = false;
+        setStatus(`Připojeno jako ${nickname}${role === "GM" ? " · GM" : ""}`);
+        if (!initialized) {
+          initialized = true;
+          for (const callback of ready) callback();
+          ready.clear();
+        }
+      } else if (event?.type === "result") {
+        requests.get(event.requestId)?.(event.ok ? undefined : new Error("Odeslání se nepotvrdilo."), event.item);
+      } else if (event?.type === "roll" && joined) {
+        receive(ROLL_CHANNEL, event.roll);
+      }
+    });
+    connection.addEventListener("close", ({ code }) => {
+      clearTimeout(timeout);
+      joined = false;
+      connectButton.disabled = false;
+      for (const finish of requests.values()) finish(new Error("Spojení bylo přerušeno."));
+      if (code === 4001) {
+        form.hidden = true;
+        setStatus("Pozvánka už neplatí. Požádej GM o nový odkaz.");
+      } else if (initialized && code !== 1008) {
+        setStatus("Spojení vypadlo. Připojuji znovu…");
+        setTimeout(connect, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 15000);
+      } else {
+        form.hidden = false;
+        setStatus("Připojení se nepodařilo. Zkus to znovu.");
+      }
+    });
+  }
 
-joinForm.hidden = !/^[\w-]{24}$/.test(invite);
-if (!joinForm.hidden) status.textContent = "Připoj se pod jménem, které uvidí ostatní.";
-joinForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  nickname = nicknameInput.value.trim();
-  if (!nickname) return;
-  joinForm.hidden = true;
-  connect();
-});
-compose.addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (socket?.readyState !== WebSocket.OPEN || send.disabled || !input.value.trim()) return;
-  draft = input.value;
-  send.disabled = true;
-  socket.send(JSON.stringify({ type: "send", text: draft }));
-});
+  panel.hidden = true;
+  form.hidden = !/^[\w-]{24}$/.test(invite);
+  setStatus(form.hidden ? "Otevři pozvánku od GM." : "Připoj se pod jménem, které uvidí ostatní.");
+  try { nicknameInput.value = localStorage.getItem("screenchat.mobileNickname") ?? ""; } catch {}
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    nickname = nicknameInput.value.trim();
+    if (!nickname || connectButton.disabled || form.hidden) return;
+    try { localStorage.setItem("screenchat.mobileNickname", nickname); } catch {}
+    connect();
+  });
+
+  function openWindow({ id, url, height }) {
+    const address = new URL(url);
+    if (address.origin !== location.origin) throw new Error("Neplatná adresa dialogu.");
+    const toast = address.searchParams.get("mode") === "dice-toast";
+    address.hash = "";
+    address.searchParams.set("mobile", "1");
+    const container = document.createElement(toast ? "div" : "dialog");
+    const frame = document.createElement("iframe");
+    frame.title = toast ? "Výsledek hodu" : "Screen Chat";
+    frame.src = address.href;
+    container.dataset.mode = address.searchParams.get("mode") ?? "";
+    container.className = toast ? "mobile-toast" : "mobile-dialog";
+    container.style.setProperty("--frame-height", `${height}px`);
+    container.append(frame);
+    windows.get(id)?.remove();
+    windows.set(id, container);
+    container.addEventListener("close", () => {
+      if (windows.get(id) === container) windows.delete(id);
+      container.remove();
+    });
+    document.body.append(container);
+    if (!toast) container.showModal();
+  }
+
+  const client = {
+    publishMessage: (draft) => send("send", { draft }),
+    onReady(callback) {
+      if (initialized) callback();
+      else ready.add(callback);
+    },
+    player: {
+      id: "mobile",
+      getName: async () => nickname,
+      getRole: async () => role,
+      getColor: async () => "#bb86fc",
+      onChange() {}
+    },
+    room: {
+      id: invite,
+      getMetadata: async () => metadata,
+      onMetadataChange(callback) { updates.add(callback); },
+      async setMetadata(changes) {
+        if (role !== "GM" || !Array.isArray(changes?.[metadataKey]) || changes[metadataKey].length) {
+          throw new Error("Tato změna vyžaduje oprávnění GM.");
+        }
+        await send("clear", {});
+      }
+    },
+    broadcast: {
+      onMessage(channel, callback) {
+        if (!listeners.has(channel)) listeners.set(channel, new Set());
+        listeners.get(channel).add(callback);
+      },
+      async sendMessage(channel, data, { destination } = {}) {
+        if (destination === "REMOTE" && channel === ROLL_CHANNEL) await send("roll", { roll: data });
+        else if (destination === "LOCAL") receive(channel, data);
+      }
+    },
+    viewport: {
+      getWidth: async () => window.innerWidth,
+      getHeight: async () => window.innerHeight
+    },
+    popover: {
+      open: async (options) => openWindow(options),
+      async close(id) {
+        windows.get(id)?.remove();
+        windows.delete(id);
+      },
+      getHeight: async (id) => windows.get(id)?.clientHeight,
+      getWidth: async (id) => windows.get(id)?.clientWidth,
+      async setHeight(id, height) { windows.get(id)?.style.setProperty("--frame-height", `${height}px`); }
+    },
+    notification: {
+      async show(text) {
+        const notice = document.createElement("div");
+        notice.className = "mobile-toast mobile-roll-notice";
+        notice.setAttribute("role", "status");
+        notice.textContent = text;
+        document.body.append(notice);
+        return notice;
+      },
+      async close(notice) {
+        notice.remove();
+      }
+    }
+  };
+  window.screenChatMobile = client;
+  return client;
+}

@@ -2,7 +2,7 @@
 <html lang="cs">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>OBR Screen Chat</title>
   <style>
     :root {
@@ -535,8 +535,19 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="mobile.css" />
 </head>
 <body>
+
+  <section id="mobile-entry" hidden>
+    <h1>Owlbear chat</h1>
+    <p id="mobile-connection" role="status"></p>
+    <form id="mobile-join" hidden>
+      <label for="mobile-nickname">Jméno v chatu</label>
+      <input id="mobile-nickname" autocomplete="nickname" maxlength="40" required />
+      <button type="submit">Připojit se</button>
+    </form>
+  </section>
 
   <!-- =========================================
        OVLÁDACÍ PANEL (POPOVER)
@@ -544,8 +555,8 @@
   <div id="popover-ui">
     <div class="panel-header">
       <div id="panel-tabs" role="tablist" aria-label="Záložky">
-        <button type="button" class="icon-button" id="chat-tab" role="tab" aria-selected="true" aria-controls="chat-tab-panel" title="Chat" aria-label="Chat"><img src="icons/message-square.svg" alt="" /></button>
-        <button type="button" class="icon-button" id="dice-tab" role="tab" aria-selected="false" aria-controls="dice-tab-panel" tabindex="-1" title="Kostky" aria-label="Kostky"><img src="icons/dices.svg" alt="" /></button>
+        <button type="button" class="icon-button" id="chat-tab" role="tab" aria-selected="true" aria-controls="chat-tab-panel" title="Chat" aria-label="Chat"><img src="icons/message-square.svg" alt="" /><span class="mobile-tab-label" hidden>Chat</span></button>
+        <button type="button" class="icon-button" id="dice-tab" role="tab" aria-selected="false" aria-controls="dice-tab-panel" tabindex="-1" title="Kostky" aria-label="Kostky"><img src="icons/dices.svg" alt="" /><span class="mobile-tab-label" hidden>Kostky</span></button>
       </div>
       <button type="button" class="icon-button danger-btn" id="clear-history-btn" title="Vymazat místní historii" aria-label="Smazat historii"><span class="trash-icon" aria-hidden="true"></span></button>
     </div>
@@ -588,8 +599,10 @@
         <button id="mobile-start" type="submit">Vytvořit pozvánku</button>
         <button id="mobile-stop" type="button" hidden>Ukončit spojení</button>
       </form>
-      <input id="mobile-invite" aria-label="Odkaz do mobilního chatu" readonly hidden />
-      <button id="mobile-copy" type="button" hidden>Zkopírovat odkaz</button>
+      <input id="mobile-invite" aria-label="Pozvánka pro hráče na mobil" readonly hidden />
+      <button id="mobile-copy" type="button" hidden>Zkopírovat odkaz pro hráče</button>
+      <input id="mobile-gm-invite" aria-label="Soukromá pozvánka pro GM na mobil" readonly hidden />
+      <button id="mobile-gm-copy" type="button" hidden>Zkopírovat soukromý odkaz pro GM</button>
       <p id="mobile-status" role="status"></p>
     </details>
     </section>
@@ -735,12 +748,11 @@
   </aside>
 
   <script type="module">
-    import OBR from "https://esm.sh/@owlbear-rodeo/sdk";
     import { dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
     import { initMobileControls, initMobileHost } from "./mobile-host.js";
+    import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
 
     const META_KEY = "com.custom.screenchat.activeMessages";
-    const LAYOUT_CHANNEL = "com.custom.screenchat.layoutChanged";
     const SPELL_MOVE_CHANNEL = "com.custom.screenchat.spellMove";
     const OVERLAY_ERROR_CHANNEL = "com.custom.screenchat.overlayError";
     const OVERLAY_ID = "com.custom.screenchat.feed";
@@ -755,7 +767,6 @@
     const LAYOUT_KEY = "obr_screenchat_layout_v3";
     const BACKUP_FORMAT = "owlbear-screen-chat";
     const BACKUP_VERSION = 1;
-    const MESSAGE_DURATIONS = [0, 5000, 10000, 20000, 60000];
     const SEND_WINDOW_MS = 10000;
     const MAX_SENDS = 4;
     const MAX_HISTORY_SENDS = 3;
@@ -775,6 +786,13 @@
 
     const urlParams = new URLSearchParams(window.location.search);
     const mode = urlParams.get("mode");
+    const mobileWindow = urlParams.get("mobile") === "1" && window.parent !== window;
+    const mobile = mobileWindow || (window.parent === window && window.location.pathname === "/");
+    if (mobile) document.documentElement.classList.add(mobileWindow ? "mobile-window" : "mobile-main");
+    if (mobile && !mobileWindow) document.getElementById("mobile-entry").hidden = false;
+    const OBR = mobileWindow ? window.parent.screenChatMobile
+      : mobile ? (await import("./mobile.js")).mobileClient(META_KEY)
+      : (await import("https://esm.sh/@owlbear-rodeo/sdk")).default;
 
     if (mode === "overlay" || mode === "background") {
       document.documentElement.classList.add("overlay-mode");
@@ -816,9 +834,21 @@
       } else if (mode === "dice-toast") {
         initDiceWindow(OBR, mode, urlParams, true);
       } else {
-        initPopoverController();
-        initDice(OBR);
-        initMobileControls(OBR, readStorage).catch(console.error);
+        initPopoverController(mobile ? OBR.publishMessage : publishMessage);
+        initDice(OBR, { mobile });
+        if (mobile) {
+          listenForDiceRolls(OBR);
+          const apply = (value) => {
+            const layout = normalizeLayout(value);
+            const history = document.getElementById("chat-history");
+            history.dataset.size = layout.size;
+            history.classList.toggle("align-bottom", layout.align === "flex-end");
+          };
+          apply(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT));
+          OBR.broadcast.onMessage(LAYOUT_CHANNEL, ({ data }) => apply(data));
+        } else {
+          initMobileControls(OBR, readStorage).catch(console.error);
+        }
       }
     });
 
@@ -982,17 +1012,20 @@
         (message.duration === 0 || message.deliveredAt + message.duration > now));
     }
 
+    function updateRoomMessages(update) {
+      return navigator.locks
+        ? navigator.locks.request(`${META_KEY}.${OBR.room.id}`, update)
+        : update();
+    }
+
     async function publishMessage(message, isConnected = () => true) {
-      const publish = async () => {
+      return updateRoomMessages(async () => {
         const metadata = await OBR.room.getMetadata();
         if (!isConnected()) throw new Error("Chat connection closed");
         const item = { ...message, id: crypto.randomUUID(), deliveredAt: Date.now() };
         await OBR.room.setMetadata({ [META_KEY]: [...activeMessages(metadata), item] });
         return item;
-      };
-      return navigator.locks
-        ? navigator.locks.request(`${META_KEY}.${OBR.room.id}`, publish)
-        : publish();
+      });
     }
 
     function chatMessages(metadata) {
@@ -1057,7 +1090,7 @@
     }
 
     function canModerate(role) {
-      return role === "GM" || readStorage(moderationKey(), 0) > Date.now();
+      return role === "GM" || (!mobile && readStorage(moderationKey(), 0) > Date.now());
     }
 
     function watchTemporaryModeration(onChange) {
@@ -1097,7 +1130,11 @@
 
     async function initBackground() {
       listenForDiceRolls(OBR);
-      initMobileHost(OBR, publishMessage, chatMessages).catch(console.error);
+      const clearMessages = (isConnected) => updateRoomMessages(async () => {
+        if (!isConnected()) throw new Error("Chat connection closed");
+        await OBR.room.setMetadata({ [META_KEY]: [] });
+      });
+      initMobileHost(OBR, publishMessage, chatMessages, clearMessages).catch(console.error);
       const movingWindows = new Set();
       OBR.broadcast.onMessage(SPELL_MOVE_CHANNEL, async ({ data }) => {
         if (!data || movingWindows.has(data.id)) return;
@@ -1350,6 +1387,7 @@
     }
 
     function initSettings() {
+      if (mobile) document.querySelector(".settings-heading h1").textContent = "Vzhled chatu a záloha";
       const status = document.getElementById("settings-status");
       const showStatus = (message) => {
         status.textContent = message;
@@ -1523,8 +1561,13 @@
       };
     }
 
-    function initPopoverController() {
+    function initPopoverController(sendToRoom) {
       const input = document.getElementById("msg-input");
+      if (mobile) {
+        input.maxLength = MOBILE_TEXT_LIMIT;
+        input.enterKeyHint = "enter";
+        input.title = "Zprávu odešleš tlačítkem vedle pole.";
+      }
       const color = document.getElementById("color-input");
       const duration = document.getElementById("duration-select");
       const historyList = document.getElementById("chat-history");
@@ -1682,6 +1725,8 @@
       });
 
       const renderHistory = () => {
+        const previousScroll = historyList.scrollTop;
+        const atBottom = historyList.scrollHeight - previousScroll - historyList.clientHeight < 60;
         historyList.replaceChildren();
         for (const item of history) {
           const row = document.createElement("article");
@@ -1724,7 +1769,7 @@
           row.append(body);
           historyList.append(row);
         }
-        historyList.scrollTop = historyList.scrollHeight;
+        historyList.scrollTop = !mobile || atBottom ? historyList.scrollHeight : previousScroll;
       };
 
       const rememberMessages = (messages) => {
@@ -1767,6 +1812,10 @@
           return;
         }
         if (fromInput && messageText === "/godmode") {
+          if (mobile) {
+            showStatus("K moderování na mobilu se připoj soukromým odkazem pro GM.");
+            return;
+          }
           try {
             localStorage.setItem(moderationKey(), JSON.stringify(Date.now() + MODERATION_DURATION_MS));
             clearInput();
@@ -1815,7 +1864,7 @@
             };
             if (question) message.question = true;
             if (draft.replyTo) message.replyTo = draft.replyTo;
-            const item = await publishMessage(message);
+            const item = await sendToRoom(message);
 
             sendLimits = {
               timestamps: [...timestamps, item.deliveredAt],
@@ -1860,7 +1909,7 @@
         input.focus();
       });
       input.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+        if (mobile || event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
         event.preventDefault();
         if (!event.repeat) sendDraft();
       });

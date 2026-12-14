@@ -3,9 +3,17 @@ a simple chat for owlbear rodeo
 
 ## Mobilní chat
 
-Mobilní prohlížeč zobrazí samostatnou stránku s textovým chatem. Pozvánka umožňuje
-číst a posílat zprávy pod zvoleným jménem. Zprávy z mobilu se v Owlbearu zobrazí
-na mapě na 10 sekund a odesílatel je označený příponou `(mobil)`.
+Mobilní prohlížeč zobrazí samostatný panel **Chat** a **Kostky**. Chat podporuje
+odpovědi, opakování zpráv, barvu, dobu zobrazení a trvale připnuté otázky.
+Záložka **Kostky** obsahuje bonusy, výhodu a nevýhodu, iniciativu, presety hodů
+a útoků a místní historii. Zprávy a výsledky hodů se sdílejí s místností
+Owlbear Rodeo. Odesílatel z telefonu je označený příponou `(mobil)`.
+
+Vzhled chatu, barva a doba zobrazení a presety se ukládají v prohlížeči.
+Přes nastavení lze stáhnout a načíst zálohu JSON kompatibilní s desktopem.
+Příkaz `/s název kouzla` otevře vyhledávání přímo v mobilním chatu. GM vytváří
+pozvánky v Owlbearu. Jeho soukromý odkaz do mobilního chatu zpřístupní hromadnou
+iniciativu a tlačítko pro skrytí všech zpráv z mapy.
 
 ### Nasazení na Render
 
@@ -25,7 +33,8 @@ na mapě na 10 sekund a odesílatel je označený příponou `(mobil)`.
 5. Jako GM otevři **Screen Chat → Mobilní chat**. Do pole **Adresa serveru**
    vlož základní HTTPS adresu z Renderu a klikni na **Vytvořit pozvánku**.
    Zkopíruj vygenerovaný odkaz, otevři ho na telefonu a vyzkoušej zprávu
-   v obou směrech.
+   a hod kostkou v obou směrech. Hráčům pošli hráčský odkaz. Odkaz pro GM
+   umožňuje moderovat mapu, proto ho používej jen pro připojení GM.
 
 Bezplatný Render službu po 15 minutách bez příchozího provozu uspí. Před hrou
 můžeš službu probudit otevřením její veřejné HTTPS adresy. Pokud se server uspí

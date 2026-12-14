@@ -1,7 +1,8 @@
+import { LOCAL_ROLL_CHANNEL, ROLL_CHANNEL } from "./mobile-protocol.js";
+
 const SIDES = [4, 6, 8, 10, 12, 20];
 const MAX_DICE = 100;
 const MAX_BATCH = 50;
-const ROLL_CHANNEL = "com.custom.screenchat.diceRoll";
 const TOAST_READY_CHANNEL = "com.custom.screenchat.diceToastReady";
 const TOAST_ID = "com.custom.screenchat.diceToast";
 const INITIATIVE_ID = "com.custom.screenchat.initiative";
@@ -163,7 +164,7 @@ function addButton(parent, text, run, title = text) {
   return button;
 }
 
-export function initDice(OBR) {
+export function initDice(OBR, { mobile = false } = {}) {
   const get = (id) => document.getElementById(id);
   const status = get("dice-status");
   const say = (text) => { status.textContent = text; };
@@ -246,6 +247,9 @@ export function initDice(OBR) {
           };
           localNotices = localNotices.then(() => displayRolls(OBR, event)).catch(console.error);
           await OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "REMOTE" });
+          if (!mobile) {
+            OBR.broadcast.sendMessage(LOCAL_ROLL_CHANNEL, event, { destination: "LOCAL" }).catch(console.error);
+          }
         })()
       ];
       if (initiative && isGM) {
@@ -412,7 +416,7 @@ export function initDice(OBR) {
     presets = storedList(presetKey);
     renderPresets();
   });
-  resizeDicePanel(OBR);
+  if (!mobile) resizeDicePanel(OBR);
 }
 
 async function openDiceWindow(OBR, mode, params) {

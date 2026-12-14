@@ -1,11 +1,33 @@
+import { LOCAL_ROLL_CHANNEL, ROLL_CHANNEL, readMobileDraft, readMobileRoll } from "./mobile-protocol.js";
+
 const CONTROL_CHANNEL = "com.custom.screenchat.mobileControl";
 const STATE_CHANNEL = "com.custom.screenchat.mobileState";
 
-export async function initMobileHost(OBR, publishMessage, chatMessages) {
+function mobileMessage({ id, sender, text, color, duration, deliveredAt, question, replyTo }) {
+  return { id, sender, text, color, duration, deliveredAt, question, replyTo };
+}
+
+export async function initMobileHost(OBR, publishMessage, chatMessages, clearMessages) {
   const localConnectionId = await OBR.player.getConnectionId();
   let connection;
   let latestMetadata;
   let state = {};
+  const forwardedRolls = new Set();
+  const markRoll = (id) => {
+    if (forwardedRolls.has(id)) return false;
+    forwardedRolls.add(id);
+    if (forwardedRolls.size > 200) forwardedRolls.delete(forwardedRolls.values().next().value);
+    return true;
+  };
+  const relayRoll = ({ data }) => {
+    if (!state.invite || connection?.readyState !== WebSocket.OPEN ||
+        typeof data?.id !== "string" || !markRoll(data.id)) return;
+    connection.send(JSON.stringify({ type: "roll", roll: data }));
+  };
+  OBR.broadcast.onMessage(ROLL_CHANNEL, relayRoll);
+  OBR.broadcast.onMessage(LOCAL_ROLL_CHANNEL, ({ data, connectionId }) => {
+    if (connectionId === localConnectionId) relayRoll({ data });
+  });
   const report = (next = state) => {
     state = next;
     OBR.broadcast.sendMessage(STATE_CHANNEL, state, { destination: "LOCAL" }).catch(console.error);
@@ -19,10 +41,7 @@ export async function initMobileHost(OBR, publishMessage, chatMessages) {
   const sendMessages = (metadata) => {
     latestMetadata = metadata;
     if (!state.invite || connection?.readyState !== WebSocket.OPEN) return;
-    const messages = chatMessages(metadata).map(({ id, sender, text, deliveredAt, question, replyTo }) => ({
-      id, sender, text, deliveredAt, question,
-      replyTo: replyTo && { sender: replyTo.sender, excerpt: replyTo.excerpt }
-    }));
+    const messages = chatMessages(metadata).map(mobileMessage);
     connection.send(JSON.stringify({ type: "messages", messages }));
   };
   OBR.room.onMetadataChange(sendMessages);
@@ -80,37 +99,51 @@ export async function initMobileHost(OBR, publishMessage, chatMessages) {
       if (message?.type === "hosted" && /^[\w-]{24}$/.test(message.invite) && !state.invite) {
         const invite = new URL("/", base);
         invite.hash = message.invite;
+        const gmInvite = new URL("/", base);
+        const hasGMInvite = typeof message.gmInvite === "string" && /^[\w-]{24}$/.test(message.gmInvite);
+        if (hasGMInvite) gmInvite.hash = message.gmInvite;
         try {
           const initial = latestMetadata ?? await OBR.room.getMetadata();
           if (connection !== socket) return;
           clearTimeout(timeout);
-          report({ invite: invite.href });
+          report({ invite: invite.href, gmInvite: hasGMInvite ? gmInvite.href : undefined });
           sendMessages(latestMetadata ?? initial);
         } catch {
           if (connection === socket) stop("Zprávy z Owlbearu se nepodařilo načíst.");
         }
-      } else if (message?.type === "send" && state.invite) {
-        const { id, participantId, nickname, text } = message;
+      } else if (["send", "roll", "clear"].includes(message?.type) && state.invite) {
+        const { id, participantId, nickname } = message;
         const valid = [id, participantId].every((value) => typeof value === "string" && /^[\w-]{24}$/.test(value)) &&
-          typeof nickname === "string" && nickname.trim().length > 0 && nickname.length <= 40 &&
-          typeof text === "string" && text.trim().length > 0 && text.length <= 500;
+          typeof nickname === "string" && nickname.trim().length > 0 && nickname.length <= 40;
+        const isConnected = () => connection === socket && socket.readyState === WebSocket.OPEN;
+        const sender = valid ? `${nickname.trim()} (mobil)` : "";
+        const draft = valid && message.type === "send" ? readMobileDraft(message.draft) : undefined;
+        const isGM = message.isGM === true;
+        const roll = valid && message.type === "roll" ? readMobileRoll(message.roll, isGM) : undefined;
         let ok = false;
-        if (valid) {
-          try {
-            await publishMessage({
-              sender: `${nickname.trim()} (mobil)`,
+        let item;
+        try {
+          if (draft) {
+            item = mobileMessage(await publishMessage({
+              ...draft,
+              sender,
               senderId: `mobile:${participantId}`,
-              text: text.trim(),
-              color: "#bb86fc",
-              duration: 10000
-            }, () => connection === socket && socket.readyState === WebSocket.OPEN);
+            }, isConnected));
             ok = true;
-          } catch (error) {
-            console.error(error);
+          } else if (roll && markRoll(roll.id)) {
+            const event = { ...roll, sender, sentAt: Date.now() };
+            await OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "ALL" });
+            if (isConnected()) socket.send(JSON.stringify({ type: "roll", roll: event, participantId }));
+            ok = true;
+          } else if (valid && message.type === "clear" && isGM) {
+            await clearMessages(isConnected);
+            ok = true;
           }
+        } catch (error) {
+          console.error(error);
         }
-        if (connection === socket && socket.readyState === WebSocket.OPEN) {
-          socket.send(JSON.stringify({ type: "result", id, ok }));
+        if (isConnected()) {
+          socket.send(JSON.stringify({ type: "result", id, ok, item }));
         }
       }
     });
@@ -125,6 +158,8 @@ export async function initMobileControls(OBR, readStorage) {
   const stop = document.getElementById("mobile-stop");
   const invite = document.getElementById("mobile-invite");
   const copy = document.getElementById("mobile-copy");
+  const gmInvite = document.getElementById("mobile-gm-invite");
+  const gmCopy = document.getElementById("mobile-gm-copy");
   const status = document.getElementById("mobile-status");
   const storageKey = "com.custom.screenchat.mobileRelay";
   address.value = readStorage(storageKey, "");
@@ -147,6 +182,9 @@ export async function initMobileControls(OBR, readStorage) {
     invite.value = data.invite ?? "";
     invite.hidden = !data.invite;
     copy.hidden = !data.invite;
+    gmInvite.value = data.gmInvite ?? "";
+    gmInvite.hidden = !data.gmInvite;
+    gmCopy.hidden = !data.gmInvite;
     status.textContent = data.error ?? (data.connecting ? "Připojuji server…" : "");
   });
   document.getElementById("mobile-host-form").addEventListener("submit", (event) => {
@@ -156,13 +194,15 @@ export async function initMobileControls(OBR, readStorage) {
     send("start", { address: value });
   });
   stop.addEventListener("click", () => send("stop"));
-  copy.addEventListener("click", async () => {
-    invite.select();
-    try {
-      await navigator.clipboard.writeText(invite.value);
-      status.textContent = "Pozvánka zkopírována.";
-    } catch {
-      status.textContent = "Označený odkaz zkopíruj ručně.";
-    }
-  });
+  for (const [button, field] of [[copy, invite], [gmCopy, gmInvite]]) {
+    button.addEventListener("click", async () => {
+      field.select();
+      try {
+        await navigator.clipboard.writeText(field.value);
+        status.textContent = "Pozvánka zkopírována.";
+      } catch {
+        status.textContent = "Označený odkaz zkopíruj ručně.";
+      }
+    });
+  }
 }
