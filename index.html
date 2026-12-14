@@ -176,7 +176,8 @@
     .dice-total { color: #dec9f6; }
     .dice-detail { font-size: 0.9em; }
     #dice-latest .dice-detail { font-size: 0.67em; }
-    #dice-latest:not([hidden]) { display: block; padding: 6px; background: var(--surface); border-radius: 6px; font-size: 150%; }
+    .dice-result-slot { min-height: 36px; }
+    #dice-latest:not([hidden]) { display: block; padding: 6px; background: var(--surface); border-radius: 6px; font-size: 150%; line-height: 1.15; }
     #dice-animation:not([hidden]) { display: flex; justify-content: center; gap: 12px; min-height: 48px; margin: 4px 0; }
     .pixel-die {
       display: grid;
@@ -674,7 +675,7 @@
     <p id="status" role="status" hidden></p>
     </section>
     <section id="dice-tab-panel" role="tabpanel" aria-labelledby="dice-tab" tabindex="0" hidden>
-      <output id="dice-latest" aria-live="polite" hidden></output>
+      <div class="dice-result-slot"><output id="dice-latest" aria-live="polite" hidden></output></div>
       <fieldset>
         <legend>Hod kostkami</legend>
         <div class="dice-controls">
@@ -745,6 +746,10 @@
         </form>
       </details>
       <p id="bestiary-status" role="status" hidden></p>
+      <div class="row">
+        <button type="button" class="icon-button" id="almanac-import" aria-label="Importovat statblock z Almanacu" title="Importovat statblock z Almanacu"><img src="icons/upload.svg" alt="" /></button>
+        <input type="file" id="almanac-file" accept=".json,application/json" hidden />
+      </div>
       <h2>Moje příšery</h2>
       <ul id="bestiary-library"></ul>
     </section>
@@ -864,7 +869,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.6</p>
+      <p class="app-version">Verze 0.12.7</p>
       </div>
     </div>
   </section>
@@ -939,7 +944,7 @@
 
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
-    import { initBestiary, initBestiaryWindow, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.6";
+    import { initBestiary, initBestiaryWindow, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.7";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -953,7 +958,7 @@
     const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
       bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID,
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.6";
+    const APP_VERSION = "0.12.7";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
     const GAME_BAR_HEIGHT = 48;

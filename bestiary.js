@@ -14,6 +14,9 @@ const normalize = (text) => text.normalize("NFKD").toLowerCase().replace(/[^a-z0
 const signed = (number) => number < 0 ? String(number) : `+${number}`;
 const libraryKey = (playerId) => `com.custom.screenchat.bestiary.${playerId}`;
 const TOKEN_STATBLOCK = "com.custom.screenchat.bestiary.statblock";
+const GMG_DATA = "com.bitperfect-software.hp-tracker/data";
+const ALMANAC_API = "https://api.old.tabletop-almanac.com/api/v1/e5/statblock/";
+const ALMANAC_STATS = ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"];
 const TOKEN_LAYERS = ["CHARACTER", "PROP", "MOUNT"];
 const isToken = (item) => TOKEN_LAYERS.includes(item?.layer);
 const fileCache = new Map();
@@ -32,11 +35,18 @@ function readLibrary(key) {
   }
 }
 
+function sameOriginal(entry, creature) {
+  if (creature.hash && !creature.customized) return entry.hash === creature.hash && !entry.customized;
+  return entry.id === creature.id;
+}
+
 function saveCreature(key, creature) {
   const library = readLibrary(key);
-  if (library.some(({ id }) => id === creature.id)) return false;
-  localStorage.setItem(key, JSON.stringify([...library, creature]));
-  return true;
+  if (library.some((entry) => sameOriginal(entry, creature))) return undefined;
+  const saved = library.some(({ id }) => id === creature.id)
+    ? { ...creature, id: `${creature.id}:${crypto.randomUUID()}` } : creature;
+  localStorage.setItem(key, JSON.stringify([...library, saved]));
+  return saved;
 }
 
 function fetchData(path) {
@@ -224,6 +234,113 @@ export function normalizeStatblock(raw, hash) {
   };
 }
 
+export function fromAlmanac(raw) {
+  if (typeof raw?.name !== "string" || !raw.name.trim() || !raw.stats ||
+    !raw.hp || !raw.armor_class) throw new Error("Soubor neobsahuje statblock D&D 5e z Almanacu.");
+  const entries = [
+    ["special_abilities", "trait"], ["actions", "action"], ["bonus_actions", "bonus"],
+    ["reactions", "reaction"], ["legendary_actions", "legendary"],
+    ["mythic_actions", "mythic"], ["lair_actions", "lairActions"]
+  ];
+  const sections = Object.fromEntries(entries.map(([source, destination]) => [
+    destination, (Array.isArray(raw[source]) ? raw[source] : []).map((action) => ({
+      name: action.name, entries: [action.desc ?? ""]
+    }))
+  ]));
+  const statblock = normalizeStatblock({
+    name: raw.name, type: { type: raw.type, tags: [raw.subtype].filter(Boolean) },
+    size: raw.size, alignment: raw.alignment,
+    ac: [{ ac: raw.armor_class.value, from: raw.armor_class.special ? [raw.armor_class.special] : [] }],
+    hp: { average: raw.hp.value, formula: raw.hp.hit_dice }, speed: raw.speed,
+    ...Object.fromEntries(ABILITIES.map((key, index) => [key, raw.stats[ALMANAC_STATS[index]]])),
+    save: Object.fromEntries(ABILITIES.map((key, index) => [key, raw.saving_throws?.[`${ALMANAC_STATS[index]}_save`]])),
+    skill: Object.fromEntries(Object.entries(raw.skills ?? {}).map(([key, value]) => [key.replaceAll("_", " "), value])),
+    vulnerable: raw.damage_vulnerabilities, resist: raw.damage_resistances,
+    immune: raw.damage_immunities, conditionImmune: raw.condition_immunities,
+    senses: raw.senses, languages: raw.languages, cr: raw.challenge_rating ?? raw.cr, ...sections
+  });
+  const slug = typeof raw.slug === "string" && /^[\w-]{1,160}$/.test(raw.slug) ? raw.slug : "";
+  statblock.id = `almanac:${slug || crypto.randomUUID()}`;
+  statblock.source = raw.source ? `Almanac · ${raw.source}` : "Almanac";
+  statblock.facts.push(["Zdroj", statblock.source]);
+  statblock.almanacSlug = slug;
+  if (Number.isFinite(raw.initiative)) statblock.initiativeBonus = raw.initiative;
+  for (const [source] of entries) {
+    for (const action of Array.isArray(raw[source]) ? raw[source] : []) {
+      if (Number.isInteger(action.attack_bonus)) {
+        statblock.rolls.push({ label: `${action.name} · zásah`, formula: `1d20${signed(action.attack_bonus)}` });
+      }
+      const notation = action.damage_dice;
+      if (typeof notation === "string") {
+        const formula = notation.replace(/\s/g, "");
+        try {
+          parseDiceFormula(formula);
+          statblock.rolls.push({ label: `${action.name} · zranění`, formula });
+        } catch { /* The description retains unsupported dice notation. */ }
+      }
+    }
+  }
+  return statblock;
+}
+
+function factNumber(value) {
+  const match = String(value ?? "").match(/^\s*(\d+)(?!\d)/);
+  return match ? Number(match[1]) : undefined;
+}
+
+export function toGrimoireMetadata(creature, previous = {}) {
+  const facts = Object.fromEntries(creature.facts);
+  const maxHp = factNumber(facts.HP) ?? previous.maxHp ?? 0;
+  const hp = Number.isFinite(previous.hp) && previous.maxHp > 0 && previous.hp !== previous.maxHp
+    ? Math.min(previous.hp, maxHp + Math.max(0, previous.stats?.tempHp ?? 0)) : maxHp;
+  const dexterity = creature.stats?.dex;
+  return {
+    hpTrackerActive: true, hpOnMap: false, acOnMap: false, hpBar: false,
+    initiative: 0, playerMap: { hp: false, ac: false },
+    ...previous, hp, maxHp, armorClass: factNumber(facts.AC) ?? previous.armorClass ?? 0,
+    sheet: !creature.customized ? creature.almanacSlug || "" : "", ruleset: "e5",
+    stats: {
+      ...previous.stats,
+      initiativeBonus: creature.initiativeBonus ?? (Number.isFinite(dexterity)
+        ? Math.floor((dexterity - 10) / 2) : previous.stats?.initiativeBonus ?? 0),
+      initial: false
+    }
+  };
+}
+
+async function fromGrimoireToken(token, entries) {
+  const tracker = token.metadata?.[GMG_DATA];
+  const linked = token.metadata?.[TOKEN_STATBLOCK];
+  let creature = linked?.name && Array.isArray(linked.facts) && Array.isArray(linked.rolls) ? linked : undefined;
+  const slug = tracker?.ruleset !== "pf" && /^[\w-]{1,160}$/.test(tracker?.sheet ?? "") ? tracker.sheet : "";
+  if (slug && creature?.almanacSlug !== slug) {
+    const saved = entries.find((entry) => entry.almanacSlug === slug && !entry.customized);
+    if (saved) creature = saved;
+    else {
+      try {
+        const response = await fetch(ALMANAC_API + encodeURIComponent(slug), { signal: AbortSignal.timeout(6000) });
+        if (response.ok) creature = fromAlmanac(await response.json());
+      } catch {
+        // A private or unavailable sheet still exposes the tracker values stored on the token.
+      }
+    }
+  }
+  if (!tracker) return { creature, partial: false };
+  const partial = !creature && Boolean(slug);
+  creature ??= {
+    ...normalizeStatblock({ name: token.name?.trim() || "Token" }),
+    id: slug ? `almanac:${slug}` : `token:${token.id}`, source: "GM Grimoire", almanacSlug: slug
+  };
+  const facts = new Map(creature.facts);
+  if (Number.isFinite(tracker.maxHp)) {
+    const dice = facts.get("HP")?.match(/\s\([^)]*\)$/)?.[0] ?? "";
+    facts.set("HP", `${tracker.maxHp}${dice}`);
+  }
+  if (Number.isFinite(tracker.hp)) facts.set("Aktuální HP", String(tracker.hp));
+  if (Number.isFinite(tracker.armorClass)) facts.set("AC", String(tracker.armorClass));
+  return { creature: { ...creature, facts: [...facts], initiativeBonus: tracker.stats?.initiativeBonus ?? creature.initiativeBonus }, partial };
+}
+
 export function customStatblock(form) {
   const name = String(form.get("name") ?? "").trim();
   if (!name) throw new Error("Zadej název příšery.");
@@ -317,6 +434,22 @@ export function initBestiary(OBR, openWindow) {
     const query = get("creature-query").value.trim();
     if (query) open({ query });
   });
+  const almanacFile = get("almanac-file");
+  get("almanac-import").addEventListener("click", () => almanacFile.click());
+  almanacFile.addEventListener("change", async () => {
+    const file = almanacFile.files[0];
+    almanacFile.value = "";
+    if (!file) return;
+    try {
+      const creature = fromAlmanac(JSON.parse(await file.text()));
+      const saved = saveCreature(key, creature);
+      refresh();
+      open({ creature: saved?.id ?? creature.id });
+    } catch (error) {
+      console.error(error);
+      showStatus(status, "Statblock z Almanacu se nepodařilo načíst. Vyber exportovaný soubor JSON.");
+    }
+  });
   get("bestiary-create").addEventListener("submit", (event) => {
     event.preventDefault();
     try {
@@ -355,22 +488,34 @@ export async function initTokenMenus(OBR, openPicker) {
   });
   await Promise.all([
     register("readToken", "Načíst token", "download", async (items) => {
+      const snapshot = readLibrary(key);
+      const imported = await Promise.all(items.map((token) => fromGrimoireToken(token, snapshot)));
       const library = readLibrary(key);
-      for (const token of items) {
-        const linked = token.metadata?.[TOKEN_STATBLOCK];
+      for (const [position, token] of items.entries()) {
+        const { creature: linked, partial } = imported[position];
         const name = token.name?.trim() || "Token";
         const tokenId = `token:${OBR.room.id}:${token.id}`;
-        const index = library.findIndex((entry) => entry.id === linked?.id || entry.id === tokenId ||
-          normalize(entry.name) === normalize(linked?.name ?? name));
+        let index = library.findIndex((entry) => entry.id === tokenId || (linked && sameOriginal(entry, linked)));
+        if (index < 0 && !linked) index = library.findIndex((entry) => normalize(entry.name) === normalize(name));
         if (linked?.name && Array.isArray(linked.facts) && Array.isArray(linked.rolls)) {
-          if (index >= 0) library[index] = { ...linked, id: library[index].id };
+          if (index >= 0) {
+            const existing = library[index];
+            library[index] = partial ? {
+              ...existing,
+              facts: [...new Map([...existing.facts, ...linked.facts])],
+              initiativeBonus: linked.initiativeBonus ?? existing.initiativeBonus
+            } : { ...linked, id: existing.id };
+          }
           else library.push(linked);
         } else if (index < 0) {
           library.push({ ...normalizeStatblock({ name }), id: tokenId, source: "Token" });
         }
       }
       localStorage.setItem(key, JSON.stringify(library));
-      await OBR.notification.show("Vybrané tokeny jsou v bestiáři.", "SUCCESS");
+      const partial = imported.some((entry) => entry.partial);
+      await OBR.notification.show(partial
+        ? "Údaje tokenu jsou uložené. Nedostupnou kartu lze načíst z exportu JSON Almanacu."
+        : "Vybrané tokeny jsou v bestiáři.", partial ? "INFO" : "SUCCESS");
     }),
     register("assignCreature", "Načíst příšeru", "book", async (items) => {
       if (items.length !== 1) {
@@ -398,6 +543,7 @@ export function initTokenPicker(OBR, tokenId, panelId) {
         if (!token) throw new Error("Token v aktuální scéně chybí.");
         await OBR.scene.items.updateItems([token], ([item]) => {
           item.metadata[TOKEN_STATBLOCK] = creature;
+          item.metadata[GMG_DATA] = toGrimoireMetadata(creature, item.metadata[GMG_DATA]);
         });
         await OBR.notification.show(`Přiřazeno: ${creature.name}`, "SUCCESS");
         await OBR.popover.close(panelId);
@@ -619,7 +765,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
     if (!special.childElementCount) special.textContent = "Bez zvláštních vlastností.";
     source.hidden = !next.hash;
     if (next.hash) source.href = `${BESTIARY_URL}#${next.hash}`;
-    add.disabled = readLibrary(key).some(({ id }) => id === next.id);
+    add.disabled = readLibrary(key).some((entry) => sameOriginal(entry, next));
     card.hidden = false;
     edit.hidden = !savedId;
     if (!content.hidden && scroll) content.scrollTop = scroll;
@@ -738,7 +884,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
       if (JSON.stringify(library[index]) !== JSON.stringify(edited)) {
         throw new Error("Příšera byla změněna v jiném okně. Otevři úpravy znovu.");
       }
-      if (updated.hash && JSON.stringify(updated) !== JSON.stringify(edited)) updated.customized = true;
+      if ((updated.hash || updated.almanacSlug) && JSON.stringify(updated) !== JSON.stringify(edited)) updated.customized = true;
       library[index] = updated;
       localStorage.setItem(key, JSON.stringify(library));
       closeEditor();
