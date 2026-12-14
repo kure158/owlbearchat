@@ -6,6 +6,9 @@ const TOAST_READY_CHANNEL = "com.custom.screenchat.diceToastReady";
 const TOAST_ID = "com.custom.screenchat.diceToast";
 const INITIATIVE_ID = "com.custom.screenchat.initiative";
 const UINT32_RANGE = 2 ** 32;
+const TOAST_DURATION_MS = 2000;
+const ROLL_ANIMATION_MS = 500;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function rollDie(sides, random = crypto) {
   if (!SIDES.includes(sides)) throw new Error("Nepodporovaný typ kostky.");
@@ -60,10 +63,43 @@ export function rollDice({ dice, bonus }, mode = "", random = crypto) {
   return {
     total: groups.reduce((sum, group) => sum + group.kept, bonus),
     groups,
+    mode,
     detail: groups.map(({ sides, values, kept }) =>
       `d${sides}: ${values.join(", ")}${sides === 20 && mode ? ` → ${kept} (${mode})` : ""}`
     ).join(" · ") + (bonus ? ` · bonus ${bonus > 0 ? "+" : ""}${bonus}` : "")
   };
+}
+
+async function animateDice(container, { groups, total, mode }, combined) {
+  const advantage = mode ? groups.find(({ sides }) => sides === 20) : undefined;
+  const single = !combined && groups.length === 1 && groups[0].values.length === 1 ? groups[0] : undefined;
+  const values = advantage?.values ?? single?.values ?? [total];
+  const keptIndex = advantage ? values.indexOf(advantage.kept) : -1;
+  const sides = advantage?.sides ?? single?.sides;
+  const dice = values.map(() => {
+    const face = document.createElement("span");
+    face.className = sides === 20 ? "pixel-die d20" : "pixel-die";
+    face.textContent = "?";
+    return face;
+  });
+  container.replaceChildren(...dice);
+  container.hidden = false;
+  if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    dice.forEach((face) => face.classList.add("rolling"));
+    let frame = 0;
+    const cycle = setInterval(() => {
+      frame++;
+      dice.forEach((face, index) => { face.textContent = (frame * 7 + index * 3) % (sides ?? 20) + 1; });
+    }, 75);
+    await wait(ROLL_ANIMATION_MS);
+    clearInterval(cycle);
+  }
+  dice.forEach((face, index) => {
+    face.classList.remove("rolling");
+    face.classList.toggle("kept", index === keptIndex);
+    face.classList.toggle("discarded", keptIndex >= 0 && index !== keptIndex);
+    face.textContent = values[index];
+  });
 }
 
 function renderResult(node, { label, detail, total }) {
@@ -128,6 +164,7 @@ export function initDice(OBR) {
   let mode = "";
   let busy = false;
   let isGM = false;
+  let localNotices = Promise.resolve();
 
   const setRole = (role) => {
     isGM = role === "GM";
@@ -165,6 +202,7 @@ export function initDice(OBR) {
       history = [];
       renderHistory();
       get("dice-latest").hidden = true;
+      get("dice-animation").hidden = true;
       say("");
     } catch {
       say("Historii se nepodařilo smazat.");
@@ -181,9 +219,12 @@ export function initDice(OBR) {
         detail: result.detail,
         label: initiative ? `Iniciativa ${index + 1}` : label
       }));
+      const latest = get("dice-latest");
+      latest.hidden = true;
+      say("");
+      await animateDice(get("dice-animation"), results.at(-1), results.length > 1);
       history = [...rows.slice().reverse(), ...history].slice(0, 100);
       renderHistory();
-      const latest = get("dice-latest");
       renderResult(latest, rows.at(-1));
       latest.hidden = false;
       say(rows.length === 1 ? "" : `Iniciativa: ${rows.length} hodů`);
@@ -194,7 +235,8 @@ export function initDice(OBR) {
             id: crypto.randomUUID(), sentAt: Date.now(),
             sender, senderId: OBR.player.id, initiative, totals: rows.map(({ total }) => total)
           };
-          await OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "ALL" });
+          localNotices = localNotices.then(() => displayRolls(OBR, event)).catch(console.error);
+          await OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "REMOTE" });
         })()
       ];
       if (initiative && isGM) {
@@ -407,36 +449,38 @@ export function listenForDiceRolls(OBR) {
       seen.add(data.id);
       if (seen.size > 200) seen.delete(seen.values().next().value);
     }
-    const { sender, initiative, totals } = data;
-    notifications = notifications.then(async () => {
-      for (const [index, total] of totals.entries()) {
-        const label = initiative ? (totals.length > 1 ? `Iniciativa ${index + 1}` : "Iniciativa") : "Hod";
-        const displayName = sender.slice(0, 80);
-        try {
-          const id = await openDiceWindow(OBR, "dice-toast", { sender: displayName, total, label });
-          for (let attempt = 0; attempt < 10 && !rendered.has(id); attempt++) {
-            await new Promise((resolve) => setTimeout(resolve, 100));
-          }
-          if (!rendered.delete(id)) {
-            await OBR.popover.close(id).catch(console.error);
-            throw new Error("Okno hodu se nenačetlo.");
-          }
-          await new Promise((resolve) => setTimeout(resolve, 2000));
-          await OBR.popover.close(id).catch(console.error);
-        } catch (error) {
-          console.error(error);
-          try {
-            const id = await OBR.notification.show(`${displayName} · ${label}: ${total}`);
-            await new Promise((resolve) => setTimeout(resolve, 2000));
-            await OBR.notification.close(id);
-          } catch (fallbackError) {
-            console.error(fallbackError);
-          }
-        }
+    notifications = notifications.then(() => displayRolls(OBR, data, async (id) => {
+      for (let attempt = 0; attempt < 10 && !rendered.has(id); attempt++) {
+        await wait(100);
       }
-    });
+      if (!rendered.delete(id)) {
+        await OBR.popover.close(id).catch(console.error);
+        throw new Error("Okno hodu se nenačetlo.");
+      }
+    })).catch(console.error);
   };
   OBR.broadcast.onMessage(ROLL_CHANNEL, ({ data }) => receive(data));
+}
+
+async function displayRolls(OBR, { sender, initiative, totals }, waitForReady) {
+  const displayName = sender.slice(0, 80);
+  for (const [index, total] of totals.entries()) {
+    const label = initiative ? (totals.length > 1 ? `Iniciativa ${index + 1}` : "Iniciativa") : "Hod";
+    try {
+      const id = await openDiceWindow(OBR, "dice-toast", { sender: displayName, total, label });
+      if (waitForReady) await waitForReady(id);
+      await wait(TOAST_DURATION_MS);
+    } catch (error) {
+      console.error(error);
+      try {
+        const id = await OBR.notification.show(`${displayName} · ${label}: ${total}`);
+        await wait(TOAST_DURATION_MS);
+        await OBR.notification.close(id);
+      } catch (fallbackError) {
+        console.error(fallbackError);
+      }
+    }
+  }
 }
 
 export function initDiceWindow(OBR, mode, params, notifyReady = false) {
@@ -446,8 +490,10 @@ export function initDiceWindow(OBR, mode, params, notifyReady = false) {
     toast.textContent = `${params.get("sender")} · ${params.get("label")}: ${params.get("total")}`;
     toast.hidden = false;
     if (notifyReady) {
-      OBR.broadcast.sendMessage(TOAST_READY_CHANNEL, params.get("windowId"), { destination: "LOCAL" })
+      const id = params.get("windowId");
+      OBR.broadcast.sendMessage(TOAST_READY_CHANNEL, id, { destination: "LOCAL" })
         .catch(console.error);
+      setTimeout(() => OBR.popover.close(id).catch(console.error), TOAST_DURATION_MS);
     }
     return;
   }

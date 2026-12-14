@@ -99,6 +99,31 @@
     #dice-history li, #initiative-results-list li { padding: 3px 4px; border-radius: 4px; }
     .dice-total { color: #dec9f6; }
     #dice-latest:not([hidden]) { display: block; padding: 6px; background: var(--surface); border-radius: 6px; font-size: 150%; }
+    #dice-animation:not([hidden]) { display: flex; justify-content: center; gap: 12px; min-height: 48px; margin: 4px 0; }
+    .pixel-die {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      padding-bottom: 3px;
+      font: bold 16px ui-monospace, monospace;
+      color: #fff3ff;
+      background: #624580;
+      box-shadow: inset 0 7px #9d78ba, inset 0 -7px #3b2b58, inset 5px 0 #805ea1, inset -5px 0 #493362;
+      clip-path: polygon(8px 0, 40px 0, 40px 4px, 44px 4px, 44px 8px, 48px 8px, 48px 40px, 44px 40px, 44px 44px, 40px 44px, 40px 48px, 8px 48px, 8px 44px, 4px 44px, 4px 40px, 0 40px, 0 8px, 4px 8px, 4px 4px, 8px 4px);
+    }
+    .pixel-die.d20 { clip-path: polygon(50% 0, 63% 10%, 78% 10%, 78% 20%, 92% 20%, 92% 37%, 100% 37%, 100% 65%, 86% 65%, 86% 78%, 70% 78%, 70% 90%, 50% 100%, 30% 90%, 30% 78%, 14% 78%, 14% 65%, 0 65%, 0 37%, 8% 37%, 8% 20%, 22% 20%, 22% 10%, 37% 10%); }
+    .pixel-die.kept { background: #78511b; box-shadow: inset 0 7px #cea65a, inset 0 -7px #4e3315, inset 5px 0 #a27830, inset -5px 0 #674616; }
+    .pixel-die.discarded { opacity: 0.62; }
+    .pixel-die.rolling { animation: pixel-roll 500ms steps(9, end); }
+    .pixel-die.rolling:nth-child(2) { animation-direction: reverse; }
+    @keyframes pixel-roll {
+      0% { transform: translate(-12px, -4px) rotate(-35deg); }
+      35% { transform: translate(10px, -9px) rotate(90deg); }
+      70% { transform: translate(-5px, -3px) rotate(205deg); }
+      100% { transform: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { .pixel-die.rolling { animation: none; } }
     .dice-history-heading { justify-content: space-between; }
     #dice-quick-presets { padding: 0 0 0 20px; }
     #dice-status { min-height: 1.15em; margin: 5px 0; }
@@ -530,6 +555,7 @@
     <p id="status" role="status" hidden></p>
     </section>
     <section id="dice-tab-panel" role="tabpanel" aria-labelledby="dice-tab" tabindex="0" hidden>
+      <div id="dice-animation" aria-hidden="true" hidden></div>
       <output id="dice-latest" aria-live="polite" hidden></output>
       <fieldset>
         <legend>Hod kostkami</legend>
@@ -626,7 +652,7 @@
         <button class="small-btn danger-btn" id="hide-all-btn" hidden>Skrýt vše</button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.11.4</p>
+      <p class="app-version">Verze 0.11.5</p>
     </div>
   </section>
 
