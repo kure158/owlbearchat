@@ -306,11 +306,6 @@ export function initDice(OBR, { mobile = false } = {}) {
       button.setAttribute("aria-label", `Přidat d${sides}, vybráno ${count}`);
       button.setAttribute("aria-pressed", String(count > 0));
     }
-    try {
-      get("dice-formula").value = dice.size ? formula() : "Vyber kostky";
-    } catch {
-      get("dice-formula").value = "Neplatný bonus";
-    }
     for (const value of ["ADV", "DIS"]) {
       get(`dice-${value.toLowerCase()}`).setAttribute("aria-pressed", String(mode === value));
     }
@@ -325,9 +320,25 @@ export function initDice(OBR, { mobile = false } = {}) {
       mode = "";
       renderSelection();
     }, `Přidat d${sides}`);
+    button.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      const count = dice.get(sides) ?? 0;
+      if (!count) return;
+      if (count === 1) dice.delete(sides);
+      else dice.set(sides, count - 1);
+      mode = "";
+      renderSelection();
+    });
     typeButtons.set(sides, button);
   }
   for (const value of ["ADV", "DIS"]) {
+    get(`dice-${value.toLowerCase()}`).addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      if (mode !== value) return;
+      mode = "";
+      dice.delete(20);
+      renderSelection();
+    });
     get(`dice-${value.toLowerCase()}`).addEventListener("click", () => {
       if (busy) return;
       dice.clear();

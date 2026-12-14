@@ -315,6 +315,16 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
   let expandedHeight = Number(params.get("expandedHeight")) || window.innerHeight;
   let scroll = Number(params.get("scroll")) || 0;
   const report = (text) => showStatus(status, text);
+  const pages = [...card.querySelectorAll("[data-creature-page]")];
+  const selectPage = (page) => {
+    for (const tab of pages) {
+      const selected = tab.dataset.creaturePage === page;
+      tab.setAttribute("aria-pressed", String(selected));
+      get(`creature-page-${tab.dataset.creaturePage}`).hidden = !selected;
+    }
+  };
+  for (const tab of pages) tab.addEventListener("click", () => selectPage(tab.dataset.creaturePage));
+
 
   const markMode = (mode) => {
     mark = mode;
@@ -361,6 +371,10 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
   const render = (next) => {
     creature = next;
     title.textContent = next.name;
+    const values = Object.fromEntries(next.facts);
+    get("creature-subtitle").textContent = [values.Velikost, values.Typ, values.Přesvědčení].filter(Boolean).join(" · ");
+    get("creature-vitals").textContent = [values.AC && `AC ${values.AC.match(/^\d+/)?.[0] ?? values.AC}`,
+      values.HP && `HP ${values.HP.match(/^\d+/)?.[0] ?? values.HP}`].filter(Boolean).join(" · ");
     const facts = get("creature-facts");
     facts.replaceChildren();
     for (const [label, value] of next.facts) {
@@ -371,42 +385,21 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
       facts.append(term, detail);
     }
     const stats = get("creature-stats");
-    stats.replaceChildren();
-    for (const ability of ABILITIES) {
-      if (!Number.isInteger(next.stats[ability])) continue;
-      const value = next.stats[ability];
-      const item = document.createElement("strong");
-      item.textContent = `${ability.toUpperCase()} ${value} (${signed(Math.floor((value - 10) / 2))})`;
-      stats.append(item);
-    }
+    const skills = get("creature-skills");
     const actions = get("creature-actions");
-    actions.replaceChildren();
-    for (const section of next.sections) {
-      const heading = document.createElement("h2");
-      heading.textContent = section.title;
-      actions.append(heading);
-      for (const entry of section.entries) {
-        for (const [index, line] of entry.lines.entries()) {
-          const paragraph = document.createElement("p");
-          if (!index && entry.label) {
-            const name = document.createElement("strong");
-            name.textContent = `${entry.label}. `;
-            paragraph.append(name);
-          }
-          paragraph.append(line);
-          actions.append(paragraph);
-        }
-      }
-    }
-    resultOutput.textContent = "";
+    const special = get("creature-special");
     const rolls = get("creature-rolls");
-    rolls.replaceChildren();
-    for (const { label, formula } of next.rolls) {
-      button(rolls, `${label} (${formula})`, async () => {
+    for (const element of [stats, skills, actions, special, rolls]) element.replaceChildren();
+    resultOutput.textContent = "";
+    const used = new Set();
+
+    const addRoll = (parent, roll, caption = roll.label) => {
+      used.add(roll);
+      const control = button(parent, `${caption} ${roll.formula}`, async () => {
         const extra = bonusInput.value === "" && !bonusInput.validity.badInput ? 0 : bonusInput.valueAsNumber;
         try {
-          const result = creatureRoll(formula, extra, mark);
-          const name = `${next.name} · ${label}`;
+          const result = creatureRoll(roll.formula, extra, mark);
+          const name = `${next.name} · ${roll.label}`;
           const total = document.createElement("strong");
           total.className = "dice-total";
           total.textContent = result.total;
@@ -423,7 +416,57 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag }) {
           report(error.message || "Hod se nepodařilo provést.");
         }
       });
+      return control;
+    };
+
+    for (const ability of ABILITIES) {
+      if (!Number.isInteger(next.stats[ability])) continue;
+      const key = ability.toUpperCase();
+      const column = document.createElement("div");
+      const heading = document.createElement("strong");
+      heading.textContent = `${key} ${next.stats[ability]}`;
+      column.append(heading);
+      for (const [label, caption] of [[`${key} · test`, "Test"], [`${key} · záchrana`, "Záchrana"]]) {
+        const roll = next.rolls.find((candidate) => candidate.label === label);
+        if (roll) addRoll(column, roll, caption);
+      }
+      stats.append(column);
     }
+
+    for (const skill of (next.facts.find(([label]) => label === "Dovednosti")?.[1] ?? "").split(", ").filter(Boolean)) {
+      const label = skill.replace(/ [+-]?\d+$/, "");
+      const roll = next.rolls.find((candidate) => candidate.label === label);
+      if (roll) addRoll(skills, roll);
+    }
+    for (const section of next.sections) {
+      const target = ["Akce", "Bonusové akce", "Reakce", "Vlastnosti a akce"].includes(section.title) ? actions : special;
+      const heading = document.createElement("h2");
+      heading.textContent = section.title;
+      target.append(heading);
+      for (const entry of section.entries) {
+        const block = document.createElement("section");
+        block.className = "stat-action";
+        if (entry.label) {
+          const name = document.createElement("h3");
+          name.textContent = entry.label;
+          block.append(name);
+        }
+        for (const line of entry.lines) {
+          const paragraph = document.createElement("p");
+          paragraph.textContent = line;
+          block.append(paragraph);
+        }
+        if (entry.label) {
+          for (const roll of next.rolls.filter(({ label }) => label.startsWith(entry.label + " · "))) {
+            addRoll(block, roll, roll.label.slice(entry.label.length + 3));
+          }
+        }
+        target.append(block);
+      }
+    }
+    for (const roll of next.rolls.filter((entry) => !used.has(entry))) addRoll(rolls, roll);
+    if (!skills.childElementCount) skills.textContent = "Bez uvedených dovedností.";
+    if (!special.childElementCount) special.textContent = "Bez zvláštních vlastností.";
     source.hidden = !next.hash;
     if (next.hash) source.href = `${BESTIARY_URL}#${next.hash}`;
     add.disabled = readLibrary(key).some(({ id }) => id === next.id);

@@ -121,7 +121,11 @@
       flex: 0 0 48px; padding: 0 8px; background: var(--bg); display: flex; align-items: center;
       gap: 5px; cursor: grab; touch-action: none; user-select: none;
     }
-    #creature-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 1rem; margin: 0; }
+    .creature-heading { flex: 1; min-width: 0; }
+    #creature-title, #creature-subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
+    #creature-title { font-size: 1rem; }
+    #creature-subtitle { color: var(--muted); font-size: 0.7rem; }
+    #creature-vitals { flex-shrink: 0; font-size: 0.72rem; color: #dec9f6; }
     #bestiary-content { flex: 1; min-height: 0; padding: 8px 12px; background: var(--bg); overflow-y: auto; scrollbar-width: none; font-size: 0.85rem; }
     #creature-facts { margin: 8px 0; }
     #creature-facts dt { font-weight: 600; }
@@ -132,6 +136,21 @@
     #creature-rolls button { text-align: left; }
     #creature-bonus { width: 65px; }
     #creature-result { display: block; margin-top: 5px; color: var(--text); }
+    .creature-nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+    .creature-nav button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+    #creature-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 8px; }
+    #creature-facts dd { overflow-wrap: anywhere; }
+    #creature-stats > div { background: var(--surface); padding: 4px; border-radius: 6px; text-align: center; }
+    #creature-stats button, .stat-action button { margin: 3px 2px 0; padding: 3px 5px; font-size: 0.72rem; color: #dec9f6; }
+    .stat-action { border-top: 1px solid var(--border); padding: 5px 0; }
+    .stat-action h3 { margin: 0; font-size: 0.9rem; }
+    #chess-ui { height: 100%; padding: 10px; overflow-y: auto; }
+    #chess-ui header { display: flex; justify-content: space-between; align-items: center; }
+    #chess-board:not([hidden]) { display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; }
+    #chess-board button { padding: 0; border: 0; border-radius: 0; aspect-ratio: 1; font-size: clamp(16px, 8vw, 36px); color: #16161d; }
+    #chess-board button.light { background: #e3d6c4; }
+    #chess-board button.dark { background: #9981ac; }
+    #chess-board button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #388257; }
     .dice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
     .dice-controls button[aria-pressed="true"] { border-color: var(--accent); background: #352c46; color: #dec9f6; }
     .dice-bonus-row { margin-bottom: 5px; }
@@ -232,6 +251,10 @@
       cursor: pointer;
     }
     .icon-button img, .timer-control img { width: 15px; height: 15px; filter: invert(1); }
+    .icon-button img[src$="/dice-6.svg"] {
+      width: 22.5px; height: 22.5px;
+      filter: invert(76%) sepia(43%) saturate(750%) hue-rotate(83deg) brightness(96%);
+    }
     .timer-control { position: relative; font-size: 0.68rem; color: var(--muted); }
     .timer-control select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
     .timer-control:focus-within { outline: 1px solid var(--accent); border-radius: 6px; }
@@ -446,6 +469,7 @@
     .chat-box-anchor > * {
       flex-shrink: 0;
     }
+    #timed-list:empty { display: none; }
 
     .pinned-section {
       display: none;
@@ -650,7 +674,6 @@
           <button type="button" class="icon-button" id="dice-presets-toggle" aria-label="Rychlé presety" title="Rychlé presety" aria-expanded="false" aria-controls="dice-quick-presets"><img src="icons/table-of-contents.svg" alt="" /></button>
         </div>
         <ul id="dice-quick-presets" hidden></ul>
-        <p><output id="dice-formula">Vyber kostky</output></p>
         <div class="dice-controls dice-bonus-row">
           <label>Bonus <input id="dice-bonus" type="number" step="1" value="0" /></label>
           <button type="button" id="dice-adv" aria-pressed="false" title="Výhoda: vyšší ze dvou d20">ADV</button>
@@ -721,7 +744,8 @@
 
   <section id="bestiary-window" aria-labelledby="creature-title" hidden>
     <header>
-      <h1 id="creature-title">Bestiář</h1>
+      <div class="creature-heading"><h1 id="creature-title">Bestiář</h1><p id="creature-subtitle"></p></div>
+      <span id="creature-vitals"></span>
       <button type="button" id="creature-add" aria-label="Přidat do bestiáře" title="Přidat do bestiáře" disabled>+</button>
       <button type="button" id="creature-toggle" aria-label="Sbalit kartu" aria-controls="bestiary-content" aria-expanded="true">_</button>
       <button type="button" id="creature-close" aria-label="Zavřít kartu">×</button>
@@ -730,19 +754,33 @@
       <p id="creature-status" role="status" hidden></p>
       <label id="creature-matches-row" hidden>Výsledek <select id="creature-matches"></select></label>
       <article id="creature-card" hidden>
-        <dl id="creature-facts"></dl>
-        <div id="creature-stats" class="creature-abilities"></div>
-        <div id="creature-actions"></div>
+        <div class="creature-nav" aria-label="Sekce statblocku">
+          <button type="button" data-creature-page="general" aria-pressed="true">Přehled</button>
+          <button type="button" data-creature-page="skills" aria-pressed="false">Dovednosti</button>
+          <button type="button" data-creature-page="actions" aria-pressed="false">Akce</button>
+          <button type="button" data-creature-page="special" aria-pressed="false">Zvláštní</button>
+        </div>
         <div class="dice-controls">
           <label>Bonus <input id="creature-bonus" type="number" step="1" value="0" /></label>
           <button type="button" id="creature-adv" aria-pressed="false">ADV</button>
           <button type="button" id="creature-dis" aria-pressed="false">DIS</button>
         </div>
-        <div id="creature-rolls" class="dice-controls"></div>
         <output id="creature-result" aria-live="polite"></output>
+        <section id="creature-page-general"><dl id="creature-facts"></dl><div id="creature-stats" class="creature-abilities"></div></section>
+        <section id="creature-page-skills" hidden><div id="creature-skills" class="dice-controls"></div></section>
+        <section id="creature-page-actions" hidden><div id="creature-actions"></div><div id="creature-rolls" class="dice-controls"></div></section>
+        <section id="creature-page-special" hidden><div id="creature-special"></div></section>
         <p><a id="creature-source" target="_blank" rel="noopener noreferrer" hidden>Otevřít na 5etools</a></p>
       </article>
     </div>
+  </section>
+
+  <section id="chess-ui" hidden>
+    <header><strong id="chess-title">Šachy</strong><button type="button" id="chess-close" aria-label="Zavřít šachy">×</button></header>
+    <p id="chess-status" role="status"></p>
+    <div id="chess-invitation" class="dice-controls" hidden><button type="button" id="chess-accept">Přijmout</button><button type="button" id="chess-decline">Odmítnout</button></div>
+    <div id="chess-board" aria-label="Šachovnice" hidden></div>
+    <div id="chess-options" hidden><label>Proměna pěšce <select id="chess-promotion"><option value="q">Dáma</option><option value="r">Věž</option><option value="b">Střelec</option><option value="n">Jezdec</option></select></label></div>
   </section>
 
   <section id="settings-ui" hidden>
@@ -805,7 +843,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.1</p>
+      <p class="app-version">Verze 0.12.2</p>
     </div>
   </section>
 
@@ -878,6 +916,7 @@
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
     import { initBestiary, initBestiaryWindow } from "./bestiary.js";
+    import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
 
@@ -894,7 +933,8 @@
     const GAMES = {
       doom: { name: "DOOM", url: "https://archive.org/embed/msdos_DOOM_1993", width: 780, height: 560 },
       mario: { name: "Super Mario Bros.", url: "https://retrogamespace.com/games/super-mario-bros", width: 780, height: 560 },
-      flappy: { name: "Flappy Bird", url: "https://nolanjp.github.io/flappybird-web/", width: 420, height: 560 }
+      flappy: { name: "Flappy Bird", url: "https://nolanjp.github.io/flappybird-web/", width: 420, height: 560 },
+      pacman: { name: "Pac-Man", url: "https://masonicgit.github.io/pacman/", width: 480, height: 560 }
     };
     const LAYOUT_KEY = "obr_screenchat_layout_v3";
     const BACKUP_FORMAT = "owlbear-screen-chat";
@@ -942,6 +982,10 @@
       document.getElementById("popover-ui").style.display = "none";
       document.getElementById("bestiary-window").hidden = false;
     }
+    if (mode === "chess") {
+      document.getElementById("popover-ui").style.display = "none";
+      document.getElementById("chess-ui").hidden = false;
+    }
     const gameKey = urlParams.get("game");
     const game = mode === "game" && Object.hasOwn(GAMES, gameKey) ? GAMES[gameKey] : null;
     if (game) {
@@ -975,6 +1019,8 @@
           mobile, id: PANEL_IDS.bestiary,
           bindDrag: (header, draft, onError) => initPanelDrag("bestiary", header, draft, onError)
         });
+      } else if (mode === "chess") {
+        initChessWindow(OBR, urlParams).catch(console.error);
       } else if (game) {
         initGameWindow(gameKey);
       } else if (mode === "initiative") {
@@ -1018,6 +1064,20 @@
 
       let expiryTimer;
       let metadata;
+      let requestedHeight;
+      let resize = Promise.resolve();
+      const maxHeight = Number(urlParams.get("maxHeight")) || layout.height;
+      const resizeFeed = () => {
+        const shown = [pinnedSection, timedList].filter((section) => section.offsetHeight > 0);
+        const height = Math.min(maxHeight, Math.max(28,
+          20 + shown.reduce((sum, section) => sum + section.offsetHeight, 0) + Math.max(0, shown.length - 1) * 6));
+        if (height === requestedHeight) return;
+        requestedHeight = height;
+        resize = resize.then(async () => {
+          await OBR.popover.setHeight(OVERLAY_ID, height);
+          if (layout.align === "flex-end") anchor.scrollTop = anchor.scrollHeight;
+        }).catch(console.error);
+      };
 
       const canRemove = (item, playerRole) =>
         item.kind !== "roll" && (canModerate(playerRole) || Boolean(playerId && item.senderId === playerId));
@@ -1052,6 +1112,7 @@
           timedList.appendChild(buildBubble(item, false));
         }
 
+        resizeFeed();
         if (layout.align === "flex-end") {
           anchor.scrollTop = anchor.scrollHeight;
         }
@@ -1318,6 +1379,7 @@
 
     async function initBackground() {
       listenForDiceRolls(OBR);
+      listenForChess(OBR).catch(console.error);
       const clearMessages = (isConnected) => updateRoomMessages(async () => {
         if (!isConnected()) throw new Error("Chat connection closed");
         await OBR.room.setMetadata({ [META_KEY]: [] });
@@ -1424,18 +1486,18 @@
       const left = horizontal === "left" ? gap : horizontal === "right"
         ? viewportWidth - width - gap : (viewportWidth - width) / 2;
       const top = vertical === "top" ? gap : vertical === "bottom"
-        ? viewportHeight - height - gap : (viewportHeight - height) / 2;
+        ? viewportHeight - gap : viewportHeight / 2;
       const url = new URL(window.location.href);
-      url.search = new URLSearchParams({ mode: "overlay", size: layout.size, align: layout.align });
+      url.search = new URLSearchParams({ mode: "overlay", size: layout.size, align: layout.align, maxHeight: height });
 
       await OBR.popover.open({
         id: OVERLAY_ID,
         url: url.href,
         width,
-        height,
+        height: Math.min(height, 80),
         anchorReference: "POSITION",
         anchorPosition: { left, top },
-        transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
+        transformOrigin: { horizontal: "LEFT", vertical: vertical === "bottom" ? "BOTTOM" : vertical === "top" ? "TOP" : "CENTER" },
         hidePaper: true,
         disableClickAway: true
       });
@@ -1964,7 +2026,26 @@
         const messageText = draft.text.trim();
         if (sending || !messageText) return;
         const spellCommand = fromInput && /^\/s(?:\s+(.*))?$/is.exec(messageText);
-        const gameCommand = fromInput && /^\/(doom|mario|flappy)$/i.exec(messageText);
+        const chessCommand = fromInput && /^\/chess(?:\s+(.*))?$/i.exec(messageText);
+        if (chessCommand) {
+          const name = (chessCommand[1] ?? "").trim().replace(/^"([^"]*)"$/, "$1").trim();
+          if (!name) return showStatus('Zadej /chess "jméno hráče".');
+          if (mobile) return showStatus("Výzvy k šachům jsou dostupné v místnosti Owlbearu.");
+          sending = true;
+          sendButton.disabled = true;
+          try {
+            await challengeChess(OBR, name);
+            if (input.value === draft.text) clearInput();
+            showStatus(`Výzva odeslána hráči ${name}.`);
+          } catch (error) {
+            showStatus(error.message || "Výzvu se nepodařilo odeslat.");
+          } finally {
+            sending = false;
+            sendButton.disabled = false;
+          }
+          return;
+        }
+        const gameCommand = fromInput && /^\/(doom|mario|flappy|pacman)$/i.exec(messageText);
         if (spellCommand || gameCommand) {
           const query = (spellCommand?.[1] ?? "").trim().replace(/^"([^"]*)"$/, "$1").trim();
           if (spellCommand && !query) {
