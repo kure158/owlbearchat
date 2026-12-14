@@ -1,6 +1,6 @@
 {
   "name": "owlbear chat",
-  "version": "0.12.3",
+  "version": "0.12.4",
   "manifest_version": 1,
   "description": "Zobrazí dočasné zprávy a oznámení přímo na obrazovce s mapou pro všechny hráče.",
   "background_url": "/owlbearchat/index.html?mode=background",

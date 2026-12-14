@@ -14,6 +14,8 @@ const normalize = (text) => text.normalize("NFKD").toLowerCase().replace(/[^a-z0
 const signed = (number) => number < 0 ? String(number) : `+${number}`;
 const libraryKey = (playerId) => `com.custom.screenchat.bestiary.${playerId}`;
 const TOKEN_STATBLOCK = "com.custom.screenchat.bestiary.statblock";
+const TOKEN_LAYERS = ["CHARACTER", "PROP", "MOUNT"];
+const isToken = (item) => item?.type === "IMAGE" && TOKEN_LAYERS.includes(item.layer);
 const fileCache = new Map();
 
 function showStatus(node, text) {
@@ -312,22 +314,27 @@ export function initBestiary(OBR, openWindow) {
 
 export async function initTokenMenus(OBR, openPicker) {
   const key = libraryKey(OBR.player.id);
-  const register = (id, label, icon, action) => OBR.contextMenu.create({
+  const register = (id, label, icon, action, max) => OBR.contextMenu.create({
     id: `com.custom.screenchat.bestiary.${id}`,
     icons: [{
-      label, icon: new URL(`icons/${icon}.svg`, location.href).href,
-      filter: { every: [{ key: "layer", value: "CHARACTER" }] }
+      label, icon: new URL(`icons/${icon}.svg`, location.href).pathname,
+      filter: {
+        min: 1, ...(max ? { max } : {}),
+        every: [{ key: "type", value: "IMAGE" }],
+        some: TOKEN_LAYERS.map((value) => ({ key: "layer", value }))
+      }
     }],
     async onClick({ items }) {
       try {
-        await action(items);
+        const tokens = items.filter(isToken);
+        if (tokens.length) await action(tokens);
       } catch (error) {
         console.error(error);
         await OBR.notification.show("Přenos údajů tokenu se nepodařil.", "ERROR");
       }
     }
   });
-  await Promise.all([
+  const results = await Promise.allSettled([
     register("readToken", "Načíst token", "download", async (items) => {
       const library = readLibrary(key);
       for (const token of items) {
@@ -352,8 +359,12 @@ export async function initTokenMenus(OBR, openPicker) {
         return;
       }
       await openPicker(items[0].id);
-    })
+    }, 1)
   ]);
+  if (results.some(({ status }) => status === "rejected")) {
+    for (const result of results) if (result.status === "rejected") console.error(result.reason);
+    await OBR.notification.show("Některé akce bestiáře se do nabídky tokenu nepodařilo přidat.", "ERROR");
+  }
 }
 
 export function initTokenPicker(OBR, tokenId, panelId) {
@@ -368,7 +379,7 @@ export function initTokenPicker(OBR, tokenId, panelId) {
       select.disabled = true;
       try {
         const tokens = await OBR.scene.items.getItems([tokenId]);
-        const token = tokens.find(({ layer }) => layer === "CHARACTER");
+        const token = tokens.find(isToken);
         if (!token) throw new Error("Token v aktuální scéně chybí.");
         await OBR.scene.items.updateItems([token], ([item]) => {
           item.metadata[TOKEN_STATBLOCK] = creature;
