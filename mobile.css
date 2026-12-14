@@ -6,6 +6,8 @@
   display: flex;
   flex-direction: column;
   height: 100dvh;
+  background: radial-gradient(ellipse at 12% 0%, #31291b, transparent 47%),
+    radial-gradient(ellipse at 100% 85%, #242b39, transparent 65%), var(--bg);
   padding: env(safe-area-inset-top) env(safe-area-inset-right)
     env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
@@ -16,13 +18,14 @@
   margin-inline: auto;
 }
 
-.mobile-main #mobile-entry { padding: 12px 16px 6px; }
-.mobile-main #mobile-entry h1 { margin: 0; font-size: 1.15rem; }
+.mobile-main #mobile-entry { padding: 16px 16px 10px; }
+.mobile-main #mobile-entry h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.035em; }
 .mobile-main #mobile-connection { margin: 3px 0 0; color: var(--muted); font-size: 0.875rem; }
 .mobile-main #mobile-join:not([hidden]) {
   display: grid;
-  gap: 8px;
+  gap: 12px;
   max-width: 24rem;
+  padding: 18px;
   margin: clamp(24px, 12vh, 105px) auto 0;
 }
 .mobile-main #mobile-nickname {
@@ -39,14 +42,24 @@
   flex: 1;
   min-height: 0;
   height: auto;
-  padding: 0 12px 10px;
+  width: min(calc(100% - 20px), 42rem);
+  margin-bottom: 10px;
+  padding: 10px;
   overflow: hidden;
+  border-radius: 20px;
 }
 .mobile-main #popover-ui[hidden] { display: none; }
-.mobile-main .panel-header { padding: 6px 0 8px; border-bottom: 1px solid var(--border); }
-.mobile-main #panel-tabs { gap: 8px; }
+.mobile-main :is(#popover-ui, #mobile-join) {
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.mobile-main .panel-header { gap: 8px; }
+.mobile-main #panel-tabs { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .mobile-main .mobile-tab-label[hidden] { display: inline; }
-.mobile-main [role="tab"] { padding-inline: 12px; }
+.mobile-main .panel-header [role="tab"] { min-width: 0; padding-inline: 4px; font-size: 0.875rem; }
+@media (max-width: 430px) {
+  .mobile-main .panel-header [role="tab"] { flex-direction: column; gap: 2px; font-size: 0.72rem; }
+}
 .mobile-main :is(button, input:not([type="file"]), select, .timer-control),
 .mobile-window :is(button, input:not([type="file"]), select) {
   min-height: 44px;
@@ -56,8 +69,8 @@
 .mobile-main .icon-button img,
 .mobile-main .timer-control img,
 .mobile-window .icon-button img { width: 19px; height: 19px; }
-.mobile-main :focus-visible, .mobile-window :focus-visible { outline: 2px solid #d3b1ff; outline-offset: 2px; }
 .mobile-main button { touch-action: manipulation; }
+.mobile-main #composer-controls { flex-wrap: wrap; }
 
 .mobile-main #chat-history {
   min-height: 0;
@@ -72,19 +85,21 @@
 .mobile-main .msg-meta, .mobile-main .reply-preview { font-size: 0.875rem; }
 .mobile-main .msg-meta > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .mobile-main #msg-input { min-width: 0; min-height: 48px; padding: 12px; line-height: 1.35; font-size: 1rem; }
+.mobile-main #msg-input::placeholder { font-size: 0.8rem; white-space: nowrap; text-overflow: ellipsis; }
 .mobile-main .composer { align-items: flex-end; gap: 8px; }
 .mobile-main .composer #send-btn { position: static; flex-shrink: 0; min-height: 48px; }
 .mobile-main .timer-control { padding-inline: 10px; }
 .mobile-main #duration-value { white-space: nowrap; }
 .mobile-main #status { font-size: 0.875rem; }
 
-.mobile-main #dice-tab-panel {
+.mobile-main :is(#dice-tab-panel, #bestiary-tab-panel) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 3px 8px;
   font-size: 1rem;
+  scrollbar-width: none;
 }
 .mobile-main #dice-tab-panel > fieldset { min-width: 0; margin: 10px 0; padding: 8px; }
 .mobile-main .dice-controls { gap: 8px; }
@@ -99,12 +114,17 @@
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg);
+  border-radius: var(--radius-window);
+  background: var(--glass-material);
+  box-shadow: var(--shadow-window);
 }
 .mobile-dialog { height: min(var(--frame-height), calc(100dvh - 32px)); max-height: none; }
 .mobile-dialog[data-mode="settings"] { height: min(540px, calc(100dvh - 32px)); }
-.mobile-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.mobile-dialog::backdrop {
+  background: rgb(0 0 0 / 58%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
 .mobile-dialog iframe, .mobile-toast iframe { display: block; width: 100%; height: 100%; border: 0; }
 .mobile-toast {
   position: fixed;

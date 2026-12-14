@@ -1,5 +1,7 @@
 import { HOST_UNAVAILABLE, INVITE_PATTERN, INVITE_REVOKED, ROLL_CHANNEL } from "./mobile-protocol.js";
 
+const DEFAULT_PLAYER_COLOR = "#ffdb57";
+
 export function mobileClient(metadataKey) {
   const invite = location.hash.slice(1);
   const form = document.getElementById("mobile-join");
@@ -73,7 +75,7 @@ export function mobileClient(metadataKey) {
         panel.hidden = false;
         setStatus(`Připojeno jako ${nickname}${role === "GM" ? " · GM" : ""}`);
         initialized = true;
-        for (const callback of playerChanges) callback({ role, color: "#bb86fc", name: nickname });
+        for (const callback of playerChanges) callback({ role, color: DEFAULT_PLAYER_COLOR, name: nickname });
       } else if (event?.type === "result") {
         requests.get(event.requestId)?.(event.ok ? undefined : new Error("Odeslání se nepotvrdilo."), event.item);
       } else if (event?.type === "roll" && joined) {
@@ -146,7 +148,7 @@ export function mobileClient(metadataKey) {
       id: "mobile",
       getName: async () => nickname,
       getRole: async () => role,
-      getColor: async () => "#bb86fc",
+      getColor: async () => DEFAULT_PLAYER_COLOR,
       onChange(callback) { playerChanges.add(callback); }
     },
     room: {

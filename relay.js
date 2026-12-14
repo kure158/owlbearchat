@@ -23,6 +23,7 @@ const pages = new Map([
   ["/mobile.js", ["mobile.js", javascript]],
   ["/mobile-host.js", ["mobile-host.js", javascript]],
   ["/mobile-protocol.js", ["mobile-protocol.js", javascript]],
+  ["/theme.css", ["theme.css", "text/css; charset=utf-8"]],
   ["/mobile.css", ["mobile.css", "text/css; charset=utf-8"]]
 ]);
 const server = createServer(async (request, response) => {

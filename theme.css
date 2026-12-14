@@ -1,0 +1,49 @@
+:root {
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --bg: #111318;
+  --surface: rgb(255 255 255 / 6%);
+  --surface-2: rgb(255 255 255 / 12%);
+  --text: #f5f5f7;
+  --muted: #b6b8c2;
+  --placeholder: #898d9a;
+  --danger: #ff8291;
+  --border: rgb(255 255 255 / 14%);
+  --edge: rgb(255 255 255 / 21%);
+  --accent: #ffdb57;
+  --accent-text: #ffdf71;
+  --accent-fill: rgb(255 219 87 / 13%);
+  --accent-line: rgb(255 219 87 / 42%);
+  --accent-ink: #231b05;
+  --accent-icon: invert(88%) sepia(68%) saturate(750%) hue-rotate(339deg) brightness(105%);
+  --radius-control: 9px;
+  --radius-card: 13px;
+  --radius-window: 16px;
+  --glass-material: linear-gradient(155deg, rgb(41 44 53 / 91%), rgb(20 22 28 / 94%));
+  --glass-highlight: radial-gradient(75% 180px at 5% 0%, rgb(255 219 87 / 9%), transparent 85%);
+  --glass: var(--glass-highlight), var(--glass-material);
+  --inner-edge: inset 0 1px 0 rgb(255 255 255 / 9%);
+  --shadow-card: var(--inner-edge), 0 4px 16px rgb(0 0 0 / 27%);
+  --shadow-window: var(--inner-edge), 0 14px 40px rgb(0 0 0 / 38%);
+  --die-face: #3e424c;
+  --die-bevel: inset 0 7px #7f8695, inset 0 -7px #24272f, inset 5px 0 #5f6472, inset -5px 0 #333741;
+}
+
+.glass-panel {
+  background: var(--glass);
+  border-radius: var(--radius-window);
+  box-shadow: inset 0 0 0 1px var(--border), var(--shadow-window);
+}
+
+:is(select, input, textarea) { color-scheme: dark; accent-color: var(--accent); }
+a { color: var(--accent-text); text-underline-offset: 0.18em; }
+:where(button, select, input, textarea, a, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.primary-action {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 650;
+}

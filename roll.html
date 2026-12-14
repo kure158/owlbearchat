@@ -4,17 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Výsledek hodu</title>
+  <link rel="stylesheet" href="theme.css?v=0.12.15" />
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; width: 100%; height: 100%; background: transparent; color-scheme: only light; }
     body {
       display: grid; padding: 16px; overflow: hidden; place-items: end;
-      color: #f3f3f8; font: 14px/1.35 system-ui, sans-serif;
+      color: var(--text); font: 14px/1.35 var(--font-ui);
     }
     body[data-position^="top-"] { align-items: start; }
     body[data-position$="-left"] { justify-items: start; }
     body[data-position="center"] { place-items: center; }
-    #dice-toast { width: min(260px, 100%); background: #252530; border-radius: 8px; padding: 8px; overflow-wrap: anywhere; }
+    #dice-toast { width: min(260px, 100%); padding: 8px; overflow-wrap: anywhere; }
+    .dice-total { color: var(--accent-text); }
     #dice-animation:not([hidden]) { display: flex; justify-content: center; gap: 12px; min-height: 48px; margin: 4px 0; }
     .pixel-die {
       display: grid;
@@ -23,9 +25,9 @@
       height: 48px;
       padding-bottom: 3px;
       font: bold 16px ui-monospace, monospace;
-      color: #fff3ff;
-      background: #624580;
-      box-shadow: inset 0 7px #9d78ba, inset 0 -7px #3b2b58, inset 5px 0 #805ea1, inset -5px 0 #493362;
+      color: var(--text);
+      background: var(--die-face);
+      box-shadow: var(--die-bevel);
       clip-path: polygon(8px 0, 40px 0, 40px 4px, 44px 4px, 44px 8px, 48px 8px, 48px 40px, 44px 40px, 44px 44px, 40px 44px, 40px 48px, 8px 48px, 8px 44px, 4px 44px, 4px 40px, 0 40px, 0 8px, 4px 8px, 4px 4px, 8px 4px);
     }
     .pixel-die.d20 { clip-path: polygon(50% 0, 63% 10%, 78% 10%, 78% 20%, 92% 20%, 92% 37%, 100% 37%, 100% 65%, 86% 65%, 86% 78%, 70% 78%, 70% 90%, 50% 100%, 30% 90%, 30% 78%, 14% 78%, 14% 65%, 0 65%, 0 37%, 8% 37%, 8% 20%, 22% 20%, 22% 10%, 37% 10%); }
@@ -43,7 +45,7 @@
   </style>
 </head>
 <body>
-  <aside id="dice-toast" hidden>
+  <aside id="dice-toast" class="glass-panel" hidden>
     <div id="dice-animation" aria-hidden="true" hidden></div>
     <div id="dice-toast-result" role="status"></div>
   </aside>

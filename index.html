@@ -3,22 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#111318" />
   <title>OBR Screen Chat</title>
+  <link rel="stylesheet" href="theme.css?v=0.12.15" />
   <style>
-    :root {
-      --bg: #18181f;
-      --surface: #252530;
-      --surface-2: #2f2f3d;
-      --accent: #bb86fc;
-      --text: #f3f3f8;
-      --muted: #9e9eb2;
-      --danger: #cf6679;
-      --border: #3c3c4e;
-    }
-
     * {
       box-sizing: border-box;
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: var(--font-ui);
     }
 
     :is(#popover-ui, #chat-history, #msg-input, #chat-anchor) {
@@ -34,7 +25,7 @@
       padding: 0;
       width: 100%;
       height: 100%;
-      background: var(--bg);
+      background: transparent;
       color: var(--text);
       overflow: hidden;
     }
@@ -78,8 +69,13 @@
       align-items: center;
     }
 
-    .panel-header [role="tablist"] { display: flex; gap: 4px; }
-    .panel-header [aria-selected="true"] { border-color: var(--accent); background: var(--surface-2); }
+    .panel-header [role="tablist"] {
+      display: flex; gap: 3px; padding: 3px; border: 1px solid var(--border);
+      border-radius: 12px; background: rgb(0 0 0 / 21%); box-shadow: var(--inner-edge);
+    }
+    .panel-header [role="tab"] { padding-inline: 8px; border: 1px solid transparent; background: transparent; color: var(--muted); box-shadow: none; }
+    .panel-header [role="tab"][aria-selected="true"] { border-color: var(--accent-line); background: var(--accent-fill); color: var(--accent-text); }
+    .panel-header [aria-selected="true"] img { filter: var(--accent-icon); }
     #mobile-host { font-size: 0.8rem; }
     #mobile-host-form { display: grid; gap: 5px; margin: 8px 0; }
     #mobile-host input {
@@ -138,21 +134,21 @@
     }
     .stat-heading-actions { color: #ffc386; }
     .stat-heading-traits { color: #98ded3; }
-    .stat-heading-bonus { color: #d3b1ff; }
+    .stat-heading-bonus { color: var(--accent-text); }
     #creature-edit-form textarea { resize: vertical; height: auto; max-height: none; }
     #creature-edit-form[hidden] { display: none; }
     html.bestiary-window, html.bestiary-window body { background: transparent; color-scheme: only light; }
-    #bestiary-window:not([hidden]) { display: flex; flex-direction: column; height: 100%; }
+    #bestiary-window:not([hidden]) { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
     #bestiary-window header {
-      flex: 0 0 48px; padding: 0 8px; background: var(--bg); display: flex; align-items: center;
+      flex: 0 0 48px; padding: 0 8px; display: flex; align-items: center;
       gap: 5px; cursor: grab; touch-action: none; user-select: none;
     }
     .creature-heading { flex: 1; min-width: 0; }
     #creature-title, #creature-subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
     #creature-title { font-size: 1rem; }
     #creature-subtitle { color: var(--muted); font-size: 0.7rem; }
-    #creature-vitals { flex-shrink: 0; font-size: 0.72rem; color: #dec9f6; }
-    #bestiary-content { flex: 1; min-height: 0; padding: 8px 12px; background: var(--bg); overflow-y: auto; scrollbar-width: none; font-size: 0.85rem; }
+    #creature-vitals { flex-shrink: 0; font-size: 0.72rem; color: var(--accent-text); }
+    #bestiary-content { flex: 1; min-height: 0; padding: 8px 12px; overflow-y: auto; scrollbar-width: none; font-size: 0.85rem; }
     #bestiary-measure { display: flow-root; }
     #creature-facts { margin: 8px 0; }
     #creature-facts dt { font-weight: 600; }
@@ -178,11 +174,11 @@
     #token-picker-list li { height: 30px; }
     #token-picker-list button { width: 100%; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .creature-nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 0; border-bottom: 1px solid var(--border); }
-    .creature-nav button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+    .creature-nav button[aria-pressed="true"] { border-color: var(--accent-line); color: var(--accent-text); background: var(--accent-fill); }
     #creature-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 8px; }
     #creature-facts dd { overflow-wrap: anywhere; }
     #creature-stats > div { background: var(--surface); padding: 4px; border-radius: 6px; text-align: center; }
-    #creature-stats button, .stat-action button { margin: 3px 2px 0; padding: 3px 5px; font-size: 0.72rem; color: #dec9f6; }
+    #creature-stats button, .stat-action button { margin: 3px 2px 0; padding: 3px 5px; font-size: 0.72rem; color: var(--accent-text); }
     .stat-action { border-top: 1px solid var(--border); padding: 5px 0; }
     .stat-action h3 { margin: 0; font-size: 0.9rem; }
     #chess-ui { height: 100%; padding: 10px; overflow-y: auto; }
@@ -190,10 +186,10 @@
     #chess-board:not([hidden]) { display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; }
     #chess-board button { padding: 0; border: 0; border-radius: 0; aspect-ratio: 1; font-size: clamp(16px, 8vw, 36px); color: #16161d; }
     #chess-board button.light { background: #e3d6c4; }
-    #chess-board button.dark { background: #9981ac; }
-    #chess-board button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #388257; }
+    #chess-board button.dark { background: #a3997c; }
+    #chess-board button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--accent); }
     .dice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-    .dice-controls button[aria-pressed="true"] { border-color: var(--accent); background: #352c46; color: #dec9f6; }
+    .dice-controls button[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-fill); color: var(--accent-text); }
     .dice-bonus-row { margin-block: 5px; }
     .stat-icon { width: 14px; height: 14px; vertical-align: text-bottom; filter: invert(1); }
     .dice-controls input[type="number"] { width: 65px; flex: none; }
@@ -213,7 +209,7 @@
       background: var(--surface);
     }
     #dice-history li, #initiative-results-list li { padding: 3px 4px; border-radius: 4px; }
-    .dice-total { color: #dec9f6; }
+    .dice-total { color: var(--accent-text); }
     .dice-detail { font-size: 0.9em; }
     #dice-latest .dice-detail { font-size: 0.67em; }
     .dice-result-slot { min-height: 36px; }
@@ -226,9 +222,9 @@
       height: 48px;
       padding-bottom: 3px;
       font: bold 16px ui-monospace, monospace;
-      color: #fff3ff;
-      background: #624580;
-      box-shadow: inset 0 7px #9d78ba, inset 0 -7px #3b2b58, inset 5px 0 #805ea1, inset -5px 0 #493362;
+      color: var(--text);
+      background: var(--die-face);
+      box-shadow: var(--die-bevel);
       clip-path: polygon(8px 0, 40px 0, 40px 4px, 44px 4px, 44px 8px, 48px 8px, 48px 40px, 44px 40px, 44px 44px, 40px 44px, 40px 48px, 8px 48px, 8px 44px, 4px 44px, 4px 40px, 0 40px, 0 8px, 4px 8px, 4px 4px, 8px 4px);
     }
     .pixel-die.d20 { clip-path: polygon(50% 0, 63% 10%, 78% 10%, 78% 20%, 92% 20%, 92% 37%, 100% 37%, 100% 65%, 86% 65%, 86% 78%, 70% 78%, 70% 90%, 50% 100%, 30% 90%, 30% 78%, 14% 78%, 14% 65%, 0 65%, 0 37%, 8% 37%, 8% 20%, 22% 20%, 22% 10%, 37% 10%); }
@@ -251,11 +247,11 @@
     #dice-results:not([hidden]) { display: flex; flex-direction: column; }
     #dice-results header {
       display: flex; justify-content: space-between; align-items: center;
-      gap: 5px; flex: 0 0 48px; padding: 5px 10px; background: var(--bg);
+      gap: 5px; flex: 0 0 48px; padding: 5px 10px;
     }
     #dice-results header { cursor: grab; touch-action: none; user-select: none; }
-    #dice-results-content { background: var(--bg); padding: 5px 10px; }
-    #dice-toast { margin: 3px; padding: 8px; background: var(--surface); border-radius: 8px; overflow-wrap: anywhere; }
+    #dice-results-content { padding: 5px 10px; }
+    #dice-toast { margin: 3px; padding: 8px; overflow-wrap: anywhere; }
     html.dice-window, html.dice-window body { background: transparent; color-scheme: only light; }
     .trash-icon {
       width: 15px;
@@ -277,8 +273,9 @@
     .msg-item {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-left: 4px solid var(--msg-color, var(--accent));
-      border-radius: 7px;
+      border-left: 3px solid var(--msg-color, var(--accent));
+      border-radius: var(--radius-card);
+      box-shadow: var(--inner-edge);
       padding: 7px 9px;
       font-size: 0.84rem;
       transition: background 0.15s ease, transform 0.1s ease;
@@ -302,12 +299,17 @@
       width: 22.5px; height: 22.5px;
       filter: invert(76%) sepia(43%) saturate(750%) hue-rotate(83deg) brightness(96%);
     }
-    .timer-control { position: relative; font-size: 0.68rem; color: var(--muted); }
+    .timer-control {
+      position: relative; padding-inline: 8px; min-height: 30px; border: 1px solid var(--border);
+      border-radius: var(--radius-control); background: var(--surface); font-size: 0.68rem; color: var(--muted);
+    }
     .timer-control select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
     .timer-control:focus-within { outline: 1px solid var(--accent); border-radius: 6px; }
-    .icon-button[aria-pressed="true"], .msg-item.question, .bubble.question {
-      background: #352c46;
+    .icon-button[aria-pressed="true"], .msg-item.question {
+      background: var(--accent-fill);
     }
+    .icon-button[aria-pressed="true"] { border-color: var(--accent-line); }
+    .icon-button[aria-pressed="true"] img { filter: var(--accent-icon); }
     .reply-preview { display: block; color: var(--muted); font-size: 0.74rem; margin-bottom: 4px; overflow-wrap: anywhere; }
     #reply-draft:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .composer { position: relative; display: flex; }
@@ -337,9 +339,9 @@
       width: 100%;
       min-height: 32px;
       max-height: 112px;
-      background: var(--surface);
+      background: rgb(0 0 0 / 23%);
       border: 1px solid var(--border);
-      border-radius: 7px;
+      border-radius: var(--radius-card);
       color: var(--text);
       padding: 5px 30px 5px 8px;
       resize: none;
@@ -347,10 +349,9 @@
       line-height: 20px;
     }
 
-    textarea::placeholder { color: #77778c; opacity: 1; }
+    textarea::placeholder { color: var(--placeholder); opacity: 1; }
 
     textarea:focus {
-      outline: none;
       border-color: var(--accent);
     }
 
@@ -364,10 +365,18 @@
       background: var(--surface);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 6px;
+      border-radius: var(--radius-control);
       padding: 6px 8px;
       font-size: 0.78rem;
     }
+    button:not(:disabled) { cursor: pointer; }
+    button:disabled { opacity: 0.5; }
+    @media (hover: hover) {
+      button:where(:not(:disabled, .danger-btn, .primary-action, [aria-selected="true"], [aria-pressed="true"])):hover {
+        background-color: var(--surface-2);
+      }
+    }
+    button.primary-action { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
     select, input[type="number"] {
       flex: 1;
@@ -382,13 +391,14 @@
     }
 
     button.send-btn {
-      background: var(--border);
+      background: var(--surface-2);
       color: var(--text);
       font-weight: 700;
-      border: none;
+      border: 1px solid var(--border);
       cursor: pointer;
       padding: 7px 12px;
     }
+    button.send-btn img { filter: var(--accent-icon); }
 
     button.send-btn:hover {
       filter: brightness(1.06);
@@ -408,15 +418,16 @@
     }
 
     button.danger-btn:hover {
-      background: rgba(207, 102, 121, 0.14);
+      background: rgb(255 130 145 / 12%);
     }
 
-    .display-settings {
+    .display-settings:not(.glass-panel) {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 7px;
+      border-radius: var(--radius-card);
       padding: 6px 8px;
     }
+    #token-picker { padding: 6px 8px; }
 
     :is(#settings-ui, #mobile-host) { padding: 10px; height: 100%; overflow-y: auto; scrollbar-width: none; }
     :is(#settings-ui, #mobile-host)::-webkit-scrollbar { display: none; }
@@ -432,10 +443,10 @@
     }
 
     html.game-window, html.game-window body { background: transparent; color-scheme: only light; }
-    #game-ui:not([hidden]) { display: flex; flex-direction: column; height: 100%; }
+    #game-ui:not([hidden]) { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
     #game-ui header {
       display: flex; flex: 0 0 48px; align-items: center; gap: 6px; padding: 0 8px;
-      background: var(--bg); cursor: grab; touch-action: none; user-select: none;
+      cursor: grab; touch-action: none; user-select: none;
     }
     #game-ui header.dragging { cursor: grabbing; }
     #game-ui header a { margin-left: auto; color: var(--accent); font-size: 0.76rem; }
@@ -548,20 +559,18 @@
     }
 
     .bubble {
-      background: rgba(24, 24, 31, 0.94);
-      border: 1.5px solid var(--bubble-color, var(--accent));
-      border-left-width: 5px;
-      border-radius: 9px;
+      background: var(--glass-material);
+      border: 1px solid var(--edge);
+      border-left: 4px solid var(--bubble-color, var(--accent));
+      border-radius: var(--radius-card);
       padding: 8px 11px;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+      box-shadow: var(--shadow-card);
       animation: fadeIn 0.2s ease-out;
     }
 
-    .bubble.pinned {
-      background: rgba(34, 28, 46, 0.96);
+    .bubble.pinned, .bubble.question {
+      background: linear-gradient(var(--accent-fill), var(--accent-fill)), var(--glass-material);
     }
-
-    .bubble.question { background: #352c46; }
 
     .bubble-header {
       display: flex;
@@ -633,6 +642,7 @@
       from { opacity: 0; transform: translateY(4px); }
       to { opacity: 1; transform: translateY(0); }
     }
+    @media (prefers-reduced-motion: reduce) { .bubble { animation: none; } }
 
     @media (max-width: 100px) {
       #overlay-ui,
@@ -655,24 +665,24 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="mobile.css" />
+  <link rel="stylesheet" href="mobile.css?v=0.12.15" />
 </head>
 <body>
 
   <section id="mobile-entry" hidden>
     <h1>Owlbear chat</h1>
     <p id="mobile-connection" role="status"></p>
-    <form id="mobile-join" hidden>
+    <form id="mobile-join" class="glass-panel" hidden>
       <label for="mobile-nickname">Jméno v chatu</label>
       <input id="mobile-nickname" autocomplete="nickname" maxlength="40" required />
-      <button type="submit">Připojit se</button>
+      <button type="submit" class="primary-action">Připojit se</button>
     </form>
   </section>
 
   <!-- =========================================
        OVLÁDACÍ PANEL (POPOVER)
        ========================================= -->
-  <div id="popover-ui">
+  <div id="popover-ui" class="glass-panel">
     <div class="panel-header">
       <div id="panel-tabs" role="tablist" aria-label="Záložky">
         <button type="button" class="icon-button" id="chat-tab" role="tab" aria-selected="true" aria-controls="chat-tab-panel" title="Chat" aria-label="Chat"><img src="icons/message-square.svg" alt="" /><span class="mobile-tab-label" hidden>Chat</span></button>
@@ -694,8 +704,8 @@
       <button type="button" class="icon-button send-btn" id="send-btn" title="Odeslat" aria-label="Odeslat"><img src="icons/send-horizontal.svg" alt="" /></button>
     </div>
 
-    <div class="row">
-      <input type="color" id="color-input" value="#bb86fc" title="Barva nové zprávy (výchozí podle Owlbearu)" />
+    <div class="row" id="composer-controls">
+      <input type="color" id="color-input" value="#ffdb57" title="Barva nové zprávy (výchozí podle Owlbearu)" />
       <label class="timer-control">
         <span id="duration-value" aria-hidden="true">10 s</span><img src="icons/timer.svg" alt="" />
         <select id="duration-select" aria-label="Doba zobrazení">
@@ -801,7 +811,7 @@
     </section>
   </div>
 
-  <section id="bestiary-window" aria-labelledby="creature-title" hidden>
+  <section id="bestiary-window" class="glass-panel" aria-labelledby="creature-title" hidden>
     <header>
       <div class="creature-heading"><h1 id="creature-title">Bestiář</h1><p id="creature-subtitle"></p></div>
       <span id="creature-vitals"></span>
@@ -846,7 +856,7 @@
     </div>
   </section>
 
-  <section id="chess-ui" hidden>
+  <section id="chess-ui" class="glass-panel" hidden>
     <header class="settings-heading"><strong id="chess-title">Šachy</strong><button type="button" id="chess-close" aria-label="Zavřít šachy">×</button></header>
     <div id="chess-content">
     <p id="chess-status" role="status"></p>
@@ -856,12 +866,12 @@
     </div>
   </section>
 
-  <section id="token-picker" class="display-settings" hidden>
+  <section id="token-picker" class="glass-panel" hidden>
     <header class="row settings-heading"><h1>Uložit příšeru do tokenu</h1><button id="token-picker-close" type="button" aria-label="Zavřít výběr">×</button></header>
     <div id="token-picker-content"><p id="token-picker-status" role="status"></p><ul id="token-picker-list"></ul></div>
   </section>
 
-  <section id="settings-ui" hidden>
+  <section id="settings-ui" class="glass-panel" hidden>
     <div class="display-settings">
       <div class="row settings-heading">
         <h1>Okno příchozích zpráv</h1>
@@ -922,12 +932,12 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.14</p>
+      <p class="app-version">Verze 0.12.15</p>
       </div>
     </div>
   </section>
 
-  <section id="mobile-host" aria-labelledby="mobile-heading" hidden>
+  <section id="mobile-host" class="glass-panel" aria-labelledby="mobile-heading" hidden>
     <div class="display-settings">
       <div class="row settings-heading">
         <h1 id="mobile-heading">Mobilní chat</h1>
@@ -938,7 +948,7 @@
         <label for="mobile-address">Adresa serveru</label>
         <input id="mobile-address" type="url" value="https://owlbear-chat-relay.onrender.com/" required />
         <div class="row">
-          <button id="mobile-start" type="submit">Vytvořit pozvánky</button>
+          <button id="mobile-start" class="primary-action" type="submit">Vytvořit pozvánky</button>
           <button id="mobile-stop" type="button" hidden>Zrušit pozvánky</button>
         </div>
       </form>
@@ -957,7 +967,7 @@
     </div>
   </section>
 
-  <section id="game-ui" aria-labelledby="game-title" hidden>
+  <section id="game-ui" class="glass-panel" aria-labelledby="game-title" hidden>
     <header>
       <strong id="game-title"></strong>
       <a id="game-link" target="_blank" rel="noopener noreferrer">Otevřít samostatně</a>
@@ -980,7 +990,7 @@
     </div>
   </div>
 
-  <aside id="dice-results" hidden aria-label="Výsledky iniciativy">
+  <aside id="dice-results" class="glass-panel" hidden aria-label="Výsledky iniciativy">
     <header>
       <strong>Iniciativa</strong>
       <div>
@@ -990,14 +1000,14 @@
     </header>
     <div id="dice-results-content"><ol id="initiative-results-list"></ol><p id="initiative-status" role="status"></p></div>
   </aside>
-  <aside id="dice-toast" hidden>
+  <aside id="dice-toast" class="glass-panel" hidden>
     <div id="dice-animation" aria-hidden="true" hidden></div>
     <div id="dice-toast-result" role="status"></div>
   </aside>
 
   <script type="module">
-    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.14";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.14";
+    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.15";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.15";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -1011,7 +1021,7 @@
     const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
       bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID,
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.14";
+    const APP_VERSION = "0.12.15";
     const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
@@ -1051,7 +1061,7 @@
     if (mobile) document.documentElement.classList.add(mobileWindow ? "mobile-window" : "mobile-main");
     if (mobile && !mobileWindow) document.getElementById("mobile-entry").hidden = false;
     const OBR = detachedEditor ? null : mobileWindow ? window.parent.screenChatMobile
-      : mobile ? (await import("./mobile.js")).mobileClient(META_KEY)
+      : mobile ? (await import("./mobile.js?v=0.12.15")).mobileClient(META_KEY)
       : (await import("./vendor/owlbear-sdk.mjs")).default;
 
     if (mode === "overlay" || mode === "background") {
@@ -1221,7 +1231,7 @@
         const el = document.createElement("div");
         el.className = `bubble ${isPinned ? "pinned" : ""}`;
         el.classList.toggle("question", item.question === true);
-        el.style.setProperty("--bubble-color", item.color || "#bb86fc");
+        el.style.setProperty("--bubble-color", item.color || "var(--accent)");
 
         const timeStr = new Date(item.deliveredAt).toLocaleTimeString([], {
           hour: "2-digit",
