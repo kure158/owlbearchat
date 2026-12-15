@@ -14,6 +14,7 @@ const pages = new Map([
   ["/spell.html", ["spell.html", html]],
   ["/roll.html", ["roll.html", html]],
   ["/dice.js", ["dice.js", javascript]],
+  ["/floating-drag.js", ["floating-drag.js", javascript]],
   ["/bestiary.js", ["bestiary.js", javascript]],
   ["/sounds/typico.mp3", ["sounds/typico.mp3", "audio/mpeg"]],
   ["/sounds/typico.mov", ["sounds/typico.mov", "audio/quicktime"]],

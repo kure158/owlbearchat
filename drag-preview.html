@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Náhled přesunu</title>
+  <style>
+    html, body { margin: 0; overflow: hidden; background: transparent; color-scheme: only light; pointer-events: none; }
+    iframe { position: absolute; inset: 0 auto auto 0; border: 0; color-scheme: only light; pointer-events: none; }
+    iframe[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <iframe sandbox="allow-same-origin" title="Náhled přesunu okna" tabindex="-1" hidden></iframe>
+  <script type="module">
+    const id = new URLSearchParams(location.search).get("id");
+    const preview = document.querySelector("iframe");
+    const channel = new BroadcastChannel(id);
+    let target;
+    let animation;
+    let timer;
+    let closed = false;
+    const close = async (notify = false) => {
+      if (closed) return;
+      closed = true;
+      preview.hidden = true;
+      clearTimeout(timer);
+      if (notify) channel.postMessage({ type: "cancel" });
+      channel.close();
+      const { default: OBR } = await import("./vendor/owlbear-sdk.mjs");
+      OBR.onReady(() => OBR.modal.close(id).catch(console.error));
+    };
+    const move = ({ left, top, visibleHeight }) => {
+      target = { left, top, visibleHeight };
+      if (animation) return;
+      animation = requestAnimationFrame(() => {
+        preview.style.transform = `translate3d(${target.left}px, ${target.top}px, 0)`;
+        preview.style.clipPath = Number.isFinite(target.visibleHeight)
+          ? `inset(0 0 ${Math.max(0, preview.height - target.visibleHeight)}px 0)` : "";
+        animation = undefined;
+      });
+    };
+    const watchdog = (ms) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => close(true), ms);
+    };
+    channel.onmessage = ({ data }) => {
+      if (data.type === "snapshot") {
+        preview.width = data.width;
+        preview.height = data.height;
+        move(data);
+        preview.addEventListener("load", () => {
+          for (const element of preview.contentDocument.querySelectorAll("[data-preview-scroll]")) {
+            const [left, top] = data.scroll[element.dataset.previewScroll];
+            element.scrollTo(left, top);
+          }
+          preview.hidden = false;
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (!closed) channel.postMessage({ type: "drawn" });
+          }));
+        }, { once: true });
+        preview.srcdoc = data.html;
+      } else if (data.type === "move") {
+        move(data);
+        watchdog(30000);
+      } else if (data.type === "drop") {
+        move(data);
+        watchdog(5000);
+      } else if (data.type === "arrived" || data.type === "cancel") {
+        close();
+      }
+    };
+    watchdog(30000);
+    channel.postMessage({ type: "ready" });
+  </script>
+</body>
+</html>

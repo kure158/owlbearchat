@@ -438,6 +438,7 @@
     :is(#settings-ui, #mobile-host) { padding: 10px; height: 100%; overflow-y: auto; scrollbar-width: none; }
     :is(#settings-ui, #mobile-host)::-webkit-scrollbar { display: none; }
     .settings-heading { justify-content: space-between; cursor: grab; touch-action: none; user-select: none; }
+    .window-drag-active .dragging { cursor: grabbing; }
     .settings-heading h1 { font-size: 0.95rem; margin: 0; }
     .floating-window-actions { display: inline-flex; gap: 2px; margin-left: auto; }
     #workspace-float:not([hidden]), #snake-ui:not([hidden]) { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
@@ -477,6 +478,7 @@
     #game-ui header a { margin-left: auto; color: var(--accent); font-size: 0.76rem; }
     #game-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     #game-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #000; }
+    .window-drag-active iframe { pointer-events: none; }
 
     .settings-grid {
       display: grid;
@@ -975,7 +977,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.16</p>
+      <p class="app-version">Verze 0.12.17</p>
       </div>
     </div>
   </section>
@@ -1054,6 +1056,7 @@
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
+    import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.17";
 
     const META_KEY = "com.custom.screenchat.activeMessages";
     const SPELL_MOVE_CHANNEL = "com.custom.screenchat.spellMove";
@@ -1067,7 +1070,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.16";
+    const APP_VERSION = "0.12.17";
     const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
@@ -1159,6 +1162,7 @@
 
     if (detachedEditor) initDetachedBestiaryEditor(urlParams);
     OBR?.onReady(() => {
+      reportDragDestination(urlParams);
       if (mode === "overlay") {
         initOverlayFeed().catch(console.error);
       } else if (mode === "background") {
@@ -1456,43 +1460,37 @@
 
     function initPanelDrag(mode, heading, readDraft, onError, id = PANEL_IDS[mode]) {
       if (mobile) return;
-      let drag;
-      heading.addEventListener("pointerdown", (event) => {
-        if (drag || event.button !== 0 || event.target.closest("button")) return;
-        heading.setPointerCapture(event.pointerId);
-        drag = { id: event.pointerId, x: event.screenX, y: event.screenY };
-      });
-      heading.addEventListener("lostpointercapture", () => { drag = undefined; });
-      heading.addEventListener("pointerup", async (event) => {
-        if (drag?.id !== event.pointerId) return;
-        const dx = event.screenX - drag.x;
-        const dy = event.screenY - drag.y;
-        drag = undefined;
-        if (Math.hypot(dx, dy) < 4) return;
-        const previousLeft = Number(urlParams.get("left"));
-        const anchorTop = Number(urlParams.get("top"));
-        try {
+      const bestiary = mode === "bestiary";
+      bindWindowDrag(OBR, heading, {
+        async geometry() {
           const [viewWidth, viewHeight] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
           const width = window.innerWidth;
           const height = window.innerHeight;
+          const anchorTop = Number(urlParams.get("top"));
           const origin = urlParams.get("originY");
-          const previousTop = anchorTop - (origin === "BOTTOM" ? height : origin === "CENTER" ? height / 2 : 0);
-          const left = Math.max(0, Math.min(previousLeft + dx, viewWidth - width));
-          const bestiary = mode === "bestiary";
           const minimumHeight = bestiary ? bestiaryWindowHeight(viewHeight, 0, 0) : height;
-          const top = Math.max(0, Math.min(previousTop + dy, viewHeight - minimumHeight - (bestiary ? 20 : 0)));
-          if (left === previousLeft && top === previousTop) return;
+          return {
+            left: Number(urlParams.get("left")),
+            top: anchorTop - (origin === "BOTTOM" ? height : origin === "CENTER" ? height / 2 : 0),
+            width, height, viewHeight, maxLeft: viewWidth - width,
+            maxTop: viewHeight - minimumHeight - (bestiary ? 20 : 0),
+            visibleHeight: bestiary ? (top) => Math.min(height, bestiaryWindowHeight(viewHeight, top, height)) : undefined
+          };
+        },
+        async commit({ left, top }, bounds, preview) {
+          const { left: previousLeft, top: previousTop, width, height, viewHeight } = bounds;
           const draft = readDraft();
-          const nextHeight = bestiary ? Math.min(height, bestiaryWindowHeight(viewHeight, top, height)) : height;
+          const nextHeight = bounds.visibleHeight?.(top) ?? height;
           const nextDraft = bestiary
             ? { ...draft, expandedHeight: bestiaryWindowHeight(viewHeight, top, draft.expandedHeight) }
             : draft;
           await OBR.broadcast.sendMessage(SPELL_MOVE_CHANNEL, {
             id,
-            next: panelWindowOptions(mode, width, nextHeight, left, top, nextDraft, id),
-            previous: panelWindowOptions(mode, width, height, previousLeft, previousTop, draft, id)
+            next: attachDragPreview(panelWindowOptions(mode, width, nextHeight, left, top, nextDraft, id), preview),
+            previous: attachDragPreview(panelWindowOptions(mode, width, height, previousLeft, previousTop, draft, id), preview)
           }, { destination: "LOCAL" });
-        } catch (error) {
+        },
+        onError(error) {
           console.error(error);
           onError();
         }
@@ -1876,6 +1874,7 @@
       url.search = new URLSearchParams({
         mode: "game", game: key, width, height: expandedHeight, left, top, collapsed: Number(collapsed)
       });
+      url.searchParams.set("v", APP_VERSION);
       return {
         id: GAME_WINDOW_PREFIX + key,
         url: url.href,
@@ -1898,7 +1897,6 @@
       const height = Number(urlParams.get("height")) || window.innerHeight;
       const originalLeft = Number(urlParams.get("left"));
       const originalTop = Number(urlParams.get("top"));
-      let drag;
       let busy = false;
       const renderCollapsed = (collapsed) => {
         frame.hidden = collapsed;
@@ -1925,41 +1923,24 @@
         if (!busy) OBR.popover.close(id).catch(console.error);
       });
 
-      const clearDrag = () => {
-        drag = undefined;
-        header.classList.remove("dragging");
-      };
-      header.addEventListener("pointerdown", (event) => {
-        if (busy || drag || event.button !== 0 || event.target.closest("button, a")) return;
-        event.preventDefault();
-        header.setPointerCapture(event.pointerId);
-        drag = { id: event.pointerId, x: event.screenX, y: event.screenY };
-        header.classList.add("dragging");
-      });
-      header.addEventListener("pointercancel", clearDrag);
-      header.addEventListener("lostpointercapture", clearDrag);
-      header.addEventListener("pointerup", async (event) => {
-        if (drag?.id !== event.pointerId) return;
-        const dx = event.screenX - drag.x;
-        const dy = event.screenY - drag.y;
-        clearDrag();
-        if (Math.hypot(dx, dy) < 4) return;
-        busy = true;
-        try {
+      bindWindowDrag(OBR, header, {
+        blocked: () => busy,
+        async geometry() {
           const [viewWidth, viewHeight] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
-          const left = Math.max(0, Math.min(originalLeft + dx, viewWidth - width));
-          // Leave enough room to expand the game at its new position.
-          const top = Math.max(0, Math.min(originalTop + dy, viewHeight - height));
-          if (left === originalLeft && top === originalTop) return;
-          await OBR.broadcast.sendMessage(SPELL_MOVE_CHANNEL, {
-            id,
-            next: gameWindowOptions(key, width, height, left, top, frame.hidden),
-            previous: gameWindowOptions(key, width, height, originalLeft, originalTop, frame.hidden)
-          }, { destination: "LOCAL" });
-        } catch (error) {
-          console.error(error);
-        } finally {
-          busy = false;
+          return { left: originalLeft, top: originalTop, width, height: window.innerHeight,
+            maxLeft: viewWidth - width, maxTop: viewHeight - height };
+        },
+        async commit({ left, top }, bounds, preview) {
+          busy = true;
+          try {
+            await OBR.broadcast.sendMessage(SPELL_MOVE_CHANNEL, {
+              id,
+              next: attachDragPreview(gameWindowOptions(key, width, height, left, top, frame.hidden), preview),
+              previous: attachDragPreview(gameWindowOptions(key, width, height, originalLeft, originalTop, frame.hidden), preview)
+            }, { destination: "LOCAL" });
+          } finally {
+            busy = false;
+          }
         }
       });
     }

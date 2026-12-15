@@ -79,6 +79,7 @@
     </main>
   </div>
   <script type="module">
+    import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.17";
     const dataUrl = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/spells/";
     const params = new URLSearchParams(location.search);
     const mobile = params.get("mobile") === "1" && window.parent !== window;
@@ -112,7 +113,6 @@
       const header = document.querySelector("header");
       let expandedHeight = Number(params.get("height")) || window.innerHeight;
       let scrollPosition = Number(params.get("scroll")) || 0;
-      let drag;
       let busy = false;
       const setCollapsed = (collapsed) => {
         content.hidden = collapsed;
@@ -144,28 +144,9 @@
         }
       });
 
-      const clearDrag = () => {
-        drag = undefined;
-        header.classList.remove("dragging");
-      };
-      header.addEventListener("pointerdown", (event) => {
-        if (busy || drag || event.button !== 0 || event.target.closest("button")) return;
-        event.preventDefault();
-        header.setPointerCapture(event.pointerId);
-        drag = { id: event.pointerId, x: event.screenX, y: event.screenY };
-        header.classList.add("dragging");
-      });
-      header.addEventListener("lostpointercapture", clearDrag);
-      header.addEventListener("pointercancel", clearDrag);
-      header.addEventListener("pointerup", async (event) => {
-        if (drag?.id !== event.pointerId) return;
-        const dx = event.screenX - drag.x;
-        const dy = event.screenY - drag.y;
-        clearDrag();
-        if (Math.hypot(dx, dy) < 4) return;
-
-        busy = true;
-        try {
+      bindWindowDrag(OBR, header, {
+        blocked: () => busy,
+        async geometry() {
           const [viewportWidth, viewportHeight, currentWidth] = await Promise.all([
             OBR.viewport.getWidth(),
             OBR.viewport.getHeight(),
@@ -173,43 +154,43 @@
           ]);
           const width = Math.min(currentWidth ?? window.innerWidth, viewportWidth);
           const height = content.hidden ? Math.min(expandedHeight, collapsedHeight) : expandedHeight;
-          const previousLeft = Number(params.get("left"));
-          const previousTop = Number(params.get("top"));
-          const left = Math.max(0, Math.min(previousLeft + dx, viewportWidth - width));
-          const top = Math.max(0, Math.min(previousTop + dy, viewportHeight - height));
-          if (left === previousLeft && top === previousTop) return;
-
-          const nextId = `com.custom.screenchat.spell.${crypto.randomUUID()}`;
-          const url = new URL(location.href);
-          for (const [key, value] of Object.entries({
-            height: expandedHeight,
-            collapsed: Number(content.hidden), match: matches.value,
-            scroll: content.hidden ? scrollPosition : content.scrollTop
-          })) {
-            url.searchParams.set(key, value);
-          }
-          const optionsAt = (windowId, anchorLeft, anchorTop) => {
-            url.searchParams.set("id", windowId);
-            url.searchParams.set("left", anchorLeft);
-            url.searchParams.set("top", anchorTop);
-            return {
-              id: windowId, url: url.href, width, height,
-              anchorReference: "POSITION",
-              anchorPosition: { left: anchorLeft, top: anchorTop },
-              transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
-              hidePaper: true,
-              disableClickAway: true
-            };
+          return {
+            left: Number(params.get("left")), top: Number(params.get("top")), width, height,
+            maxLeft: viewportWidth - width, maxTop: viewportHeight - height
           };
-          await OBR.broadcast.sendMessage("com.custom.screenchat.spellMove", {
-            id,
-            next: optionsAt(nextId, left, top),
-            previous: optionsAt(id, previousLeft, previousTop)
-          }, { destination: "LOCAL" });
-        } catch (error) {
-          console.error(error);
-        } finally {
-          busy = false;
+        },
+        async commit({ left, top }, bounds, preview) {
+          busy = true;
+          try {
+            const nextId = `com.custom.screenchat.spell.${crypto.randomUUID()}`;
+            const url = new URL(location.href);
+            url.searchParams.delete("dragPreview");
+            for (const [key, value] of Object.entries({
+              height: expandedHeight,
+              collapsed: Number(content.hidden), match: matches.value,
+              scroll: content.hidden ? scrollPosition : content.scrollTop
+            })) url.searchParams.set(key, value);
+            const optionsAt = (windowId, anchorLeft, anchorTop) => {
+              url.searchParams.set("id", windowId);
+              url.searchParams.set("left", anchorLeft);
+              url.searchParams.set("top", anchorTop);
+              return attachDragPreview({
+                id: windowId, url: url.href, width: bounds.width, height: bounds.height,
+                anchorReference: "POSITION",
+                anchorPosition: { left: anchorLeft, top: anchorTop },
+                transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
+                hidePaper: true,
+                disableClickAway: true
+              }, preview);
+            };
+            await OBR.broadcast.sendMessage("com.custom.screenchat.spellMove", {
+              id,
+              next: optionsAt(nextId, left, top),
+              previous: optionsAt(id, bounds.left, bounds.top)
+            }, { destination: "LOCAL" });
+          } finally {
+            busy = false;
+          }
         }
       });
       document.getElementById("close").addEventListener("click", () => {
@@ -345,7 +326,7 @@
     search().catch((error) => {
       console.error(error);
       status.textContent = "Data kouzel z 5etools se nepodařilo načíst. Zkus příkaz znovu.";
-    });
+    }).finally(() => reportDragDestination(params));
   </script>
 </body>
 </html>
