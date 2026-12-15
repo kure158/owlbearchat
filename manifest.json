@@ -1,14 +1,14 @@
 {
   "name": "owlbear chat",
-  "version": "0.12.17",
+  "version": "0.12.18",
   "manifest_version": 1,
   "description": "Zobrazí dočasné zprávy a oznámení přímo na obrazovce s mapou pro všechny hráče.",
-  "background_url": "/owlbearchat/index.html?mode=background&v=0.12.17",
+  "background_url": "/owlbearchat/index.html?mode=background&v=0.12.18",
   "permissions": [{ "name": "autoplay", "reason": "Přehrávání zvuku příkazu /typico v místnosti." }],
   "action": {
     "title": "Screen Chat",
     "icon": "/owlbearchat/icon.svg",
-    "popover": "/owlbearchat/index.html?v=0.12.17",
+    "popover": "/owlbearchat/index.html?v=0.12.18",
     "height": 420,
     "width": 320
   }

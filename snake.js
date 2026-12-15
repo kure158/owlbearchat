@@ -1,5 +1,7 @@
 const SIZE = 18;
-const TICK_MS = 125;
+const START_TICK_MS = 62.5;
+const SPEED_RAMP_MS = 3 * 60 * 1000;
+const MAX_SPEED_MULTIPLIER = 4;
 const SCORE_PREFIX = "com.custom.screenchat.snake.score.";
 const DIRECTIONS = { ArrowUp: -SIZE, ArrowDown: SIZE, ArrowLeft: -1, ArrowRight: 1 };
 const LETTERS = { w: "ArrowUp", s: "ArrowDown", a: "ArrowLeft", d: "ArrowRight" };
@@ -78,6 +80,10 @@ export function initSnake({ content, submit, readLeaderboard, watchLeaderboard, 
   const scores = content.querySelector("#snake-scores");
   let state = resume?.state ?? newSnakeRound();
   let running = Boolean(resume?.running && !state.ended);
+  let elapsed = resume?.elapsed ?? 0;
+  let tickMs = resume?.tickMs ?? START_TICK_MS;
+  let activeSince;
+  let timer;
   let saving = false;
   let turn;
   let rows = [];
@@ -127,10 +133,13 @@ export function initSnake({ content, submit, readLeaderboard, watchLeaderboard, 
     if (state.ended) {
       state = newSnakeRound();
       turn = undefined;
+      elapsed = 0;
+      tickMs = START_TICK_MS;
     }
     running = !running;
     status.textContent = running ? "Ovládání šipkami nebo klávesami WASD." : "Pozastaveno.";
     render();
+    syncClock();
   });
   document.addEventListener("keydown", (event) => {
     const key = LETTERS[event.key.toLowerCase()] ?? event.key;
@@ -139,15 +148,37 @@ export function initSnake({ content, submit, readLeaderboard, watchLeaderboard, 
     event.preventDefault();
     if (!turn && direction !== state.direction && direction !== -state.direction) turn = direction;
   });
-  setInterval(async () => {
-    if (!running || content.hidden || document.hidden) return;
+  const canPlay = () => running && !content.hidden && !document.hidden;
+  const activeTime = () => elapsed + (activeSince === undefined ? 0 : performance.now() - activeSince);
+  const syncClock = () => {
+    if (canPlay()) {
+      activeSince ??= performance.now();
+      timer ??= setTimeout(tick, tickMs);
+    } else {
+      elapsed = activeTime();
+      activeSince = undefined;
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+  const tick = async () => {
+    timer = undefined;
+    if (!canPlay()) {
+      syncClock();
+      return;
+    }
+    const previousScore = state.score;
     state = stepSnake(state, turn);
     turn = undefined;
+    if (state.score > previousScore) {
+      const progress = Math.min(activeTime() / SPEED_RAMP_MS, 1);
+      tickMs = START_TICK_MS / (1 + progress * (MAX_SPEED_MULTIPLIER - 1));
+    }
+    if (state.ended) running = false;
+    syncClock();
     render();
     if (!state.ended) return;
-    running = false;
     showEnd();
-    render();
     saving = true;
     start.disabled = true;
     try {
@@ -162,7 +193,10 @@ export function initSnake({ content, submit, readLeaderboard, watchLeaderboard, 
       saving = false;
       start.disabled = false;
     }
-  }, TICK_MS);
+  };
+  new MutationObserver(syncClock).observe(content, { attributes: true, attributeFilter: ["hidden"] });
+  document.addEventListener("visibilitychange", syncClock);
+  syncClock();
   render();
-  return () => ({ state, running });
+  return () => ({ state, running, elapsed: activeTime(), tickMs });
 }

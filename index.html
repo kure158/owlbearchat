@@ -977,7 +977,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.17</p>
+      <p class="app-version">Verze 0.12.18</p>
       </div>
     </div>
   </section>
@@ -1070,7 +1070,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.17";
+    const APP_VERSION = "0.12.18";
     const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
@@ -1598,7 +1598,7 @@
     }
 
     async function initSnakeWindow() {
-      const { initSnake, submitSnakeScore, snakeLeaderboard } = await import("./snake.js?v=0.12.16");
+      const { initSnake, submitSnakeScore, snakeLeaderboard } = await import("./snake.js?v=0.12.18");
       const shell = document.getElementById("snake-ui");
       const content = document.getElementById("snake-content");
       const id = PANEL_IDS.snake;
@@ -1610,7 +1610,7 @@
         watchLeaderboard: (receive) => OBR.room.onMetadataChange((metadata) => receive(snakeLeaderboard(metadata))),
         submit: (score) => submitSnakeScore(OBR, score, ({ name, score }) => publishMessage({
           sender: "Snake", senderId: OBR.player.id, duration: 10000, color: "#ffdb57",
-          text: `Nejvyšší skóre ${score} nyní drží ${name}. Napiš /s snake do chatu a poraž ho!`
+          text: `Nejvyšší skóre ${score} nyní drží ${name}. Napiš /snake do chatu a poraž ho!`
         }))
       });
       document.getElementById("snake-close").addEventListener("click", () => OBR.popover.close(id).catch(console.error));
@@ -2375,7 +2375,7 @@
           return;
         }
         const spellCommand = fromInput && /^\/s(?:\s+(.*))?$/is.exec(messageText);
-        const snakeCommand = fromInput && !mobile && /^\/(?:snake|s\s+snake)$/i.test(messageText);
+        const snakeCommand = fromInput && !mobile && /^\/snake$/i.test(messageText);
         const chessCommand = fromInput && /^\/chess(?:\s+(.*))?$/i.exec(messageText);
         if (chessCommand) {
           const name = (chessCommand[1] ?? "").trim().replace(/^"([^"]*)"$/, "$1").trim();
