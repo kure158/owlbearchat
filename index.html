@@ -846,8 +846,8 @@
     <header class="row settings-heading"><h1>Snake</h1><button type="button" id="snake-close" aria-label="Zavřít Snake">×</button></header>
     <div id="snake-content">
       <div class="row"><button id="snake-start" type="button">Hrát</button><output id="snake-points">0 bodů</output></div>
-      <canvas id="snake-board" width="300" height="300" aria-label="Hrací plocha Snake"></canvas>
-      <p id="snake-status" role="status">Ovládání šipkami nebo klávesami WASD.</p>
+      <canvas id="snake-board" width="300" height="300" tabindex="0" aria-label="Hrací plocha Snake" aria-describedby="snake-status"></canvas>
+      <p id="snake-status" role="status">Hru spustíš šipkou nebo klávesou WASD.</p>
       <section id="snake-leaderboard" hidden><strong>Nejlepší skóre</strong><ol id="snake-scores"></ol></section>
     </div>
   </section>
@@ -977,7 +977,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.18</p>
+      <p class="app-version">Verze 0.12.20</p>
       </div>
     </div>
   </section>
@@ -1070,7 +1070,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.18";
+    const APP_VERSION = "0.12.20";
     const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
@@ -1598,7 +1598,7 @@
     }
 
     async function initSnakeWindow() {
-      const { initSnake, submitSnakeScore, snakeLeaderboard } = await import("./snake.js?v=0.12.18");
+      const { initSnake, submitSnakeScore, snakeLeaderboard } = await import("./snake.js?v=0.12.20");
       const shell = document.getElementById("snake-ui");
       const content = document.getElementById("snake-content");
       const id = PANEL_IDS.snake;
