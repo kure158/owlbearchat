@@ -552,7 +552,32 @@ function setupSpellPicker(parent, { addId, initial = [] } = {}) {
   return { values: () => [...selected.values()], reset() { selected.clear(); render(); } };
 }
 
-export function initBestiary(OBR, openWindow) {
+export function readCreatureImport(raw) {
+  if (!raw || typeof raw.id !== "string" || !raw.id || typeof raw.name !== "string" || !raw.name.trim() ||
+    !raw.stats || typeof raw.stats !== "object" || Array.isArray(raw.stats) ||
+    !Array.isArray(raw.facts) || !raw.facts.every((fact) =>
+      Array.isArray(fact) && fact.length === 2 && fact.every((value) => typeof value === "string")) ||
+    !Array.isArray(raw.sections) || !raw.sections.every((section) =>
+      typeof section?.title === "string" && Array.isArray(section.entries) &&
+      section.entries.every((entry) => entry && (entry.label == null || typeof entry.label === "string") &&
+        Array.isArray(entry.lines) && entry.lines.every((line) => typeof line === "string"))) ||
+    !Array.isArray(raw.rolls) || !raw.rolls.every((roll) =>
+      typeof roll?.label === "string" && typeof roll.formula === "string")) {
+    throw new Error("Soubor neobsahuje platný export příšery.");
+  }
+  const { id, name, facts, sections, rolls } = raw;
+  const stats = Object.fromEntries(ABILITIES.filter((key) => Number.isInteger(raw.stats[key]))
+    .map((key) => [key, raw.stats[key]]));
+  const creature = { id, name, stats, facts, sections, rolls };
+  for (const key of ["source", "hash", "almanacSlug"]) {
+    if (typeof raw[key] === "string") creature[key] = raw[key];
+  }
+  if (raw.customized === true) creature.customized = true;
+  if (Number.isFinite(raw.initiativeBonus)) creature.initiativeBonus = raw.initiativeBonus;
+  return creature;
+}
+
+export function initBestiary(OBR, openWindow, { mobile = false } = {}) {
   const key = libraryKey(OBR.player.id);
   const status = get("bestiary-status");
   const open = (draft) => {
@@ -563,6 +588,23 @@ export function initBestiary(OBR, openWindow) {
     });
   };
   const library = get("bestiary-library");
+  if (!mobile) {
+    get("bestiary-tab-panel").classList.add("desktop-bestiary");
+    const oldForm = get("bestiary-create").closest("details");
+    const launch = button(oldForm.parentElement, "Vytvořit vlastní příšeru", () => open({ create: "1" }));
+    oldForm.before(launch);
+    oldForm.hidden = true;
+    const list = document.createElement("details");
+    list.open = true;
+    const heading = library.previousElementSibling;
+    const summary = document.createElement("summary");
+    summary.textContent = heading.textContent;
+    heading.replaceWith(list);
+    list.append(summary, library);
+    const importer = get("almanac-import");
+    importer.title = "Importovat statblock JSON z bestiáře nebo Almanacu";
+    importer.setAttribute("aria-label", importer.title);
+  }
   const downloadCreature = (creature) => {
     const filename = creature.name.replace(/[<>:"/\\|?*\p{Cc}]/gu, "_").trim().slice(0, 100);
     const blob = new Blob([JSON.stringify(creature, null, 2)], { type: "application/json" });
@@ -657,13 +699,17 @@ export function initBestiary(OBR, openWindow) {
     almanacFile.value = "";
     if (!file) return;
     try {
-      const creature = fromAlmanac(JSON.parse(await file.text()));
+      const raw = JSON.parse(await file.text());
+      const creature = !mobile && typeof raw?.id === "string" && Array.isArray(raw.facts)
+        ? readCreatureImport(raw) : fromAlmanac(raw);
       const saved = saveCreature(key, creature);
       refresh();
-      open({ creature: saved?.id ?? creature.id });
+      const existing = saved ?? readLibrary(key).find((entry) => sameOriginal(entry, creature));
+      if (existing) open({ creature: existing.id });
     } catch (error) {
       console.error(error);
-      showStatus(status, "Statblock z Almanacu se nepodařilo načíst. Vyber exportovaný soubor JSON.");
+      showStatus(status, mobile ? "Statblock z Almanacu se nepodařilo načíst. Vyber exportovaný soubor JSON."
+        : "Statblock se nepodařilo načíst. Vyber JSON vyexportovaný z bestiáře nebo Almanacu.");
     }
   });
   get("bestiary-create").addEventListener("submit", (event) => {
@@ -905,6 +951,16 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   const announce = detached ? async () => {} : createDiceAnnouncer(OBR, mobile);
   const query = params.get("query");
   const savedId = params.get("creature");
+  const creating = !mobile && params.get("create") === "1";
+  const draftKey = `screenchat.creatureEditor.${id}`;
+  let resumed;
+  if (!mobile && !detached && params.get("resumeEdit") === "1") {
+    try {
+      resumed = JSON.parse(sessionStorage.getItem(draftKey));
+      sessionStorage.removeItem(draftKey);
+    } catch (error) { console.error(error); }
+  }
+  let editorState = detached ?? resumed;
   let criticalMarker;
   let creature;
   let request = 0;
@@ -1022,10 +1078,14 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     }
   });
   get("creature-close").addEventListener("click", () => OBR.popover.close(id).catch(console.error));
-  bindDrag(header, () => ({
-    ...(savedId ? { creature: savedId } : { query, match: matches.value }),
-    expandedHeight, collapsed: Number(content.hidden), scroll: content.hidden ? scroll : content.scrollTop
-  }), () => report("Okno se nepodařilo přesunout."));
+  bindDrag(header, () => {
+    if (edited) sessionStorage.setItem(draftKey, JSON.stringify(snapshotEditor()));
+    return {
+      ...(creating ? { create: "1" } : savedId ? { creature: savedId } : { query, match: matches.value }),
+      ...(edited ? { resumeEdit: "1" } : {}),
+      expandedHeight, collapsed: Number(content.hidden), scroll: content.hidden ? scroll : content.scrollTop
+    };
+  }, () => report("Okno se nepodařilo přesunout."));
   if (!detached && typeof ResizeObserver !== "undefined") {
     const observer = new ResizeObserver(fitContent);
     observer.observe(measure);
@@ -1038,19 +1098,24 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     if (!creature) return;
     try {
       const parsed = parseDiceFormula(formula);
-      const critical = Boolean(actionMarker && criticalMarker);
+      const singleD20 = parsed.dice.size === 1 && parsed.dice.get(20) === 1;
+      const critical = Boolean(actionMarker && criticalMarker && !mode);
       if (critical) {
         parsed.dice = new Map([...parsed.dice].map(([sides, count]) => [sides, count * 2]));
+      } else if (mode && singleD20) {
+        parsed.dice.set(20, 2);
       }
       const result = rollDice(parsed, mode);
       if (actionMarker) {
         if (criticalMarker) {
           criticalMarker.hidden = true;
           criticalMarker = undefined;
-          const dice = [...parsed.dice].map(([sides, count]) => `${count}d${sides}`).join("+");
-          result.detail = `${dice}${parsed.bonus ? signed(parsed.bonus) : ""} · ${result.detail}`;
+          if (critical) {
+            const dice = [...parsed.dice].map(([sides, count]) => `${count}d${sides}`).join("+");
+            result.detail = `${dice}${parsed.bonus ? signed(parsed.bonus) : ""} · ${result.detail}`;
+          }
         }
-        if (parsed.dice.size === 1 && parsed.dice.get(20) === 1 && result.groups[0].values[0] === 20) {
+        if (singleD20 && !critical && result.groups[0].kept === 20) {
           actionMarker.hidden = false;
           criticalMarker = actionMarker;
         }
@@ -1072,6 +1137,15 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       report(error.message || "Hod se nepodařilo provést.");
     }
   };
+
+  const rollMenu = get("creature-roll-menu");
+  let contextRoll;
+  rollMenu.addEventListener("click", (event) => {
+    const mode = event.target.closest("[data-roll-mode]")?.dataset.rollMode;
+    if (!mode || !contextRoll) return;
+    rollMenu.hidePopover();
+    contextRoll(mode);
+  });
 
   const render = (next) => {
     creature = next;
@@ -1119,7 +1193,18 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       }
       const target = isAction ? document.createElement("span") : parent;
       const marker = isAction ? document.createElement("span") : undefined;
-      button(target, `${caption} ${roll.formula}`, () => performRoll(roll.formula, roll.label, "", marker));
+      const control = button(target, `${caption} ${roll.formula}`, () => performRoll(roll.formula, roll.label, "", marker));
+      if (!mobile && !detached) control.addEventListener("contextmenu", (event) => {
+        let parsed;
+        try { parsed = parseDiceFormula(roll.formula); } catch { return; }
+        if (parsed.dice.size !== 1 || parsed.dice.get(20) !== 1) return;
+        event.preventDefault();
+        contextRoll = (mode) => performRoll(roll.formula, roll.label, mode, marker);
+        rollMenu.showPopover();
+        rollMenu.style.left = `${Math.max(0, Math.min(event.clientX, window.innerWidth - rollMenu.offsetWidth))}px`;
+        rollMenu.style.top = `${Math.max(0, Math.min(event.clientY, window.innerHeight - rollMenu.offsetHeight))}px`;
+        rollMenu.querySelector("button").focus();
+      });
       if (marker) {
         target.className = "creature-action-roll";
         marker.className = "critical-hit";
@@ -1205,10 +1290,10 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     edited = undefined;
   };
   edit.addEventListener("click", () => {
-    if (!savedId || !creature) return;
-    edited = loadLibrary().find(({ id }) => id === savedId);
+    if ((!savedId && !creating) || !creature) return;
+    edited = creating ? creature : loadLibrary().find(({ id }) => id === savedId);
     if (!edited) return report("Příšera už v bestiáři není.");
-    additionalActionRows = detached?.additionalActionRows ?? 0;
+    additionalActionRows = editorState?.additionalActionRows ?? 0;
     editFields.replaceChildren();
     const field = (parent, label, value, multiline = false) => {
       const wrapper = document.createElement("label");
@@ -1321,7 +1406,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
           entry.name.focus();
         });
       }
-      const order = detached?.sectionOrder?.[sectionIndex];
+      const order = editorState?.sectionOrder?.[sectionIndex];
       if (Array.isArray(order) && order.length === rows.length &&
         rows.every(({ orderId }) => order.includes(orderId))) {
         rows.sort((a, b) => order.indexOf(a.orderId) - order.indexOf(b.orderId));
@@ -1333,7 +1418,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     const spellsAndRolls = document.createElement("div");
     spellsAndRolls.className = "creature-edit-grid";
     editFields.append(spellsAndRolls);
-    editSpellPicker = setupSpellPicker(fieldset("Kouzla z 5etools", spellsAndRolls), { initial: detached?.spells });
+    editSpellPicker = setupSpellPicker(fieldset("Kouzla z 5etools", spellsAndRolls), { initial: editorState?.spells });
     const rolls = field(fieldset("Bonusové hody", spellsAndRolls), "Hody mimo akce (např. STR, test = 1d20-1)",
       edited.rolls.filter((roll) => !assigned.has(roll))
         .map(({ label, formula }) => formatRollLine(label, formula)).join("\n"), true);
@@ -1395,26 +1480,31 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     name.focus();
   });
   get("creature-edit-cancel").addEventListener("click", () => {
-    if (params.get("edit") === "1") {
+    if (creating || params.get("edit") === "1") {
       OBR.popover.close(id).catch(console.error);
       return;
     }
     closeEditor();
     report("");
   });
+  const snapshotEditor = () => ({
+    base: edited, spells: editSpellPicker.values(), additionalActionRows, sectionOrder: sectionOrder(),
+    values: [...editFields.querySelectorAll("input,textarea")].map((input) => input.value)
+  });
+  const restoreEditor = () => {
+    edit.click();
+    [...editFields.querySelectorAll("input,textarea")].forEach((input, index) => {
+      if (typeof editorState?.values?.[index] === "string") input.value = editorState.values[index];
+    });
+    if (!detached) editorState = undefined;
+  };
   const editorWindowButton = get("creature-edit-window");
-  editorWindowButton.hidden = Boolean(detached);
+  editorWindowButton.hidden = Boolean(detached) || creating;
   editorWindowButton.addEventListener("click", () => {
     if (!edited || detached) return;
     const original = edited;
     try {
-      openBrowserEditor(params, {
-        base: original,
-        spells: editSpellPicker.values(),
-        additionalActionRows,
-        sectionOrder: sectionOrder(),
-        values: [...editFields.querySelectorAll("input,textarea")].map((input) => input.value)
-      }, (updated) => saveEditedCreature(key, original, updated), (updated) => {
+      openBrowserEditor(params, snapshotEditor(), (updated) => saveEditedCreature(key, original, updated), (updated) => {
         if (!edited) render(updated);
       });
       closeEditor();
@@ -1432,6 +1522,11 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     submit.disabled = true;
     try {
       const updated = readDraft();
+      if (creating) {
+        saveCreature(key, updated);
+        await OBR.popover.close(id);
+        return;
+      }
       if (persist) await persist(edited, updated);
       else saveEditedCreature(key, edited, updated);
       if (detached) {
@@ -1446,7 +1541,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     } finally { submit.disabled = false; }
   });
 
-  add.hidden = Boolean(savedId);
+  add.hidden = Boolean(savedId) || creating;
   add.addEventListener("click", () => {
     if (!creature) return;
     try {
@@ -1458,16 +1553,23 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       report("Příšeru se nepodařilo uložit.");
     }
   });
+  if (creating) {
+    const stats = Object.fromEntries(ABILITIES.map((ability) => [ability, 10]));
+    creature = editorState?.base ?? {
+      ...normalizeStatblock({ name: "", ac: [10], hp: { average: 1 }, speed: { walk: 30 }, ...stats }),
+      id: `custom:${crypto.randomUUID()}`, facts: [
+        ["AC", "10"], ["HP", "1"], ["Rychlost", "walk 30 ft."], ["Zdroj", "Vlastní příšera"]
+      ]
+    };
+    title.textContent = "Vytvořit vlastní příšeru";
+    restoreEditor();
+    return;
+  }
   if (savedId) {
     const saved = loadLibrary().find(({ id }) => id === savedId);
     if (saved) {
       render(saved);
-      if (detached) {
-        edit.click();
-        [...editFields.querySelectorAll("input,textarea")].forEach((input, index) => {
-          if (typeof detached.values[index] === "string") input.value = detached.values[index];
-        });
-      }
+      if (editorState) restoreEditor();
     }
     else report("Tato příšera v místním bestiáři chybí.");
     window.addEventListener("storage", (event) => {

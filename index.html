@@ -41,6 +41,7 @@
       gap: 8px;
       overflow-y: auto;
     }
+    #popover-ui[hidden] { display: none; }
 
     #chat-tab-panel {
       display: flex;
@@ -323,6 +324,11 @@
       justify-content: space-between;
       gap: 6px;
     }
+    html:not(.mobile-main, .mobile-window) .msg-meta { margin-bottom: 0; align-items: flex-start; }
+    html:not(.mobile-main, .mobile-window) .message-actions { gap: 2px; }
+    html:not(.mobile-main, .mobile-window) .message-actions button { padding: 1px 3px; }
+    html:not(.mobile-main, .mobile-window) .message-actions img { width: 11px; height: 11px; }
+    html:not(.mobile-main, .mobile-window) .msg-body { display: block; }
 
     .msg-sender {
       font-weight: 700;
@@ -434,6 +440,25 @@
     .settings-heading { justify-content: space-between; cursor: grab; touch-action: none; user-select: none; }
     .settings-heading h1 { font-size: 0.95rem; margin: 0; }
     .floating-window-actions { display: inline-flex; gap: 2px; margin-left: auto; }
+    #workspace-float:not([hidden]), #snake-ui:not([hidden]) { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+    :is(#workspace-float, #snake-ui) > header { flex: 0 0 46px; padding: 0 10px; }
+    #workspace-float #popover-ui { flex: 1; min-height: 0; height: auto; background: none; box-shadow: none; }
+    #workspace-float #popover-ui[hidden] { display: none; }
+    #workspace-float #panel-tabs, #workspace-float .panel-header:has(#clear-history-btn[hidden]) { display: none; }
+    #workspace-float .panel-header { justify-content: flex-end; }
+    .desktop-bestiary #bestiary-library { overflow-y: auto; scrollbar-width: none; margin-block: 6px 0; }
+    .desktop-bestiary #bestiary-library li { height: 30px; }
+    .desktop-bestiary #bestiary-library li > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .desktop-bestiary #bestiary-library { max-height: 345px; }
+    #creature-roll-menu {
+      position: fixed; inset: auto; margin: 0; padding: 4px; background: var(--bg);
+      border: 1px solid var(--border); border-radius: var(--radius-control); z-index: 1;
+    }
+    #creature-roll-menu button { display: block; width: 100%; text-align: left; }
+    #creature-roll-menu button + button { margin-top: 3px; }
+    #snake-content { flex: 1; min-height: 0; padding: 0 10px 10px; overflow-y: auto; scrollbar-width: none; }
+    #snake-board { display: block; width: min(100%, 300px); height: auto; margin: 6px auto; border-radius: 10px; }
+    #snake-status, #snake-scores { margin-block: 6px; }
     #apply-layout-btn[data-dirty="true"] { color: var(--danger); border-color: var(--danger); }
     .save-icon {
       width: 15px;
@@ -811,6 +836,20 @@
     </section>
   </div>
 
+  <section id="workspace-float" class="glass-panel" hidden>
+    <header class="row settings-heading"><h1 id="workspace-title"></h1><button type="button" id="workspace-close" aria-label="Zavřít kartu">×</button></header>
+  </section>
+
+  <section id="snake-ui" class="glass-panel" hidden>
+    <header class="row settings-heading"><h1>Snake</h1><button type="button" id="snake-close" aria-label="Zavřít Snake">×</button></header>
+    <div id="snake-content">
+      <div class="row"><button id="snake-start" type="button">Hrát</button><output id="snake-points">0 bodů</output></div>
+      <canvas id="snake-board" width="300" height="300" aria-label="Hrací plocha Snake"></canvas>
+      <p id="snake-status" role="status">Ovládání šipkami nebo klávesami WASD.</p>
+      <section id="snake-leaderboard" hidden><strong>Nejlepší skóre</strong><ol id="snake-scores"></ol></section>
+    </div>
+  </section>
+
   <section id="bestiary-window" class="glass-panel" aria-labelledby="creature-title" hidden>
     <header>
       <div class="creature-heading"><h1 id="creature-title">Bestiář</h1><p id="creature-subtitle"></p></div>
@@ -853,6 +892,10 @@
         <div class="row"><button type="submit">Uložit</button><button type="button" id="creature-edit-cancel">Zrušit</button><button type="button" id="creature-edit-window">Otevřít v novém okně</button></div>
       </form>
       </div>
+    </div>
+    <div id="creature-roll-menu" popover="auto" aria-label="Hod s výhodou nebo nevýhodou">
+      <button type="button" data-roll-mode="ADV">ADV</button>
+      <button type="button" data-roll-mode="DIS">DIS</button>
     </div>
   </section>
 
@@ -932,7 +975,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.15</p>
+      <p class="app-version">Verze 0.12.16</p>
       </div>
     </div>
   </section>
@@ -1006,8 +1049,8 @@
   </aside>
 
   <script type="module">
-    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.15";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.15";
+    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.16";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.16";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -1018,10 +1061,13 @@
     const OVERLAY_ID = "com.custom.screenchat.feed";
     const SETTINGS_ID = "com.custom.screenchat.settings";
     const MOBILE_INVITES_ID = "com.custom.screenchat.mobileInvites";
+    const WORKSPACE_TABS = { "tab-chat": "Chat", "tab-dice": "Kostky", "tab-bestiary": "Bestiář" };
     const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
       bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID,
+      snake: "com.custom.screenchat.snake",
+      ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.15";
+    const APP_VERSION = "0.12.16";
     const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
@@ -1058,6 +1104,7 @@
     const detachedEditor = mode === "bestiary" && urlParams.get("standalone") === "1";
     const mobileWindow = urlParams.get("mobile") === "1" && window.parent !== window;
     const mobile = !detachedEditor && (mobileWindow || (window.parent === window && window.location.pathname === "/"));
+    const floatingTab = !mobile && Object.hasOwn(WORKSPACE_TABS, mode) ? mode.slice(4) : null;
     if (mobile) document.documentElement.classList.add(mobileWindow ? "mobile-window" : "mobile-main");
     if (mobile && !mobileWindow) document.getElementById("mobile-entry").hidden = false;
     const OBR = detachedEditor ? null : mobileWindow ? window.parent.screenChatMobile
@@ -1104,6 +1151,10 @@
       document.documentElement.classList.add("dice-window");
       document.getElementById("popover-ui").style.display = "none";
     }
+    if (!mobile && mode === "snake") {
+      document.getElementById("popover-ui").hidden = true;
+      document.getElementById("snake-ui").hidden = false;
+    }
     if (mode === "dice-toast") initDiceWindow(OBR, mode, urlParams);
 
     if (detachedEditor) initDetachedBestiaryEditor(urlParams);
@@ -1137,10 +1188,16 @@
           (header, draft, onError) => initPanelDrag("initiative", header, draft, onError));
       } else if (mode === "dice-toast") {
         initDiceWindow(OBR, mode, urlParams, true);
+      } else if (!mobile && mode === "snake") {
+        initSnakeWindow().catch(console.error);
       } else {
-        initPopoverController(mobile ? OBR.publishMessage : publishMessage);
-        initDice(OBR, { mobile });
-        initBestiary(OBR, (draft) => openPanel("bestiary", draft));
+        const selectTab = initPopoverController(mobile ? OBR.publishMessage : publishMessage);
+        initDice(OBR, { mobile, floating: Boolean(floatingTab) });
+        initBestiary(OBR, (draft) => openPanel("bestiary", draft), { mobile });
+        if (floatingTab) {
+          selectTab(document.getElementById(`${floatingTab}-tab`));
+          initWorkspaceWindow();
+        }
         if (mobile) {
           listenForDiceRolls(OBR);
           const apply = (value) => {
@@ -1378,8 +1435,9 @@
         OBR.viewport.getWidth(),
         OBR.viewport.getHeight()
       ]);
-      const width = Math.min(mode === "bestiary" ? 520 : 360, Math.max(1, viewportWidth - 32));
-      const preferredHeight = { settings: 380, bestiary: 320 }[mode] ?? 260;
+      const workspace = Object.hasOwn(WORKSPACE_TABS, mode);
+      const width = Math.min(mode === "bestiary" ? 520 : workspace ? 440 : 360, Math.max(1, viewportWidth - 32));
+      const preferredHeight = { settings: mobile ? 380 : 300, bestiary: 320, snake: 485 }[mode] ?? (workspace ? 420 : 260);
       const initialHeight = mode === "bestiary"
         ? bestiaryWindowHeight(viewportHeight, 0, preferredHeight)
         : Math.min(preferredHeight, Math.max(1, viewportHeight - 32));
@@ -1388,7 +1446,7 @@
         : (viewportHeight - initialHeight) / 2;
       const height = mode === "bestiary"
         ? bestiaryWindowHeight(viewportHeight, top, initialHeight) : initialHeight;
-      const instance = mode === "bestiary" && draft.creature ? crypto.randomUUID() : null;
+      const instance = mode === "bestiary" && (draft.creature || draft.create) ? crypto.randomUUID() : null;
       await OBR.popover.open(panelWindowOptions(
         mode, width, height, (viewportWidth - width) / 2, top,
         mode === "bestiary" ? { ...draft, expandedHeight: height, ...(instance ? { instance } : {}) } : draft,
@@ -1442,7 +1500,7 @@
     }
 
     // Interactive popovers can share this control without implementing resize or drag again.
-    function bindFloatingPanel(mode, heading, content, readDraft, id = PANEL_IDS[mode]) {
+    function bindFloatingPanel(mode, heading, content, readDraft, id = PANEL_IDS[mode], sizing) {
       const toggle = document.createElement("button");
       toggle.type = "button";
       toggle.textContent = "_";
@@ -1452,6 +1510,20 @@
       close.before(actions);
       actions.append(toggle, close);
       let expanded = Number(urlParams.get("floatingHeight")) || window.innerHeight;
+      let sizingTask = Promise.resolve();
+      const fit = () => {
+        if (!sizing || mobile || toggle.disabled || content.hidden) return;
+        sizingTask = sizingTask.then(async () => {
+          if (toggle.disabled || content.hidden) return;
+          const viewportHeight = await OBR.viewport.getHeight();
+          if (toggle.disabled || content.hidden) return;
+          const available = Math.max(58, viewportHeight - (Number(urlParams.get("top")) || 0) - 20);
+          const height = Math.min(available, Math.max(58, Math.ceil(sizing.measure())));
+          if (height === expanded) return;
+          await OBR.popover.setHeight(id, height);
+          expanded = height;
+        }).catch(console.error);
+      };
       const render = (collapsed) => {
         content.hidden = collapsed;
         const label = collapsed ? "Rozbalit okno" : "Sbalit okno";
@@ -1460,9 +1532,16 @@
         toggle.setAttribute("aria-expanded", String(!collapsed));
       };
       render(urlParams.get("collapsed") === "1");
+      if (sizing && !mobile) {
+        const observer = new ResizeObserver(fit);
+        for (const element of sizing.observe) observer.observe(element);
+        window.addEventListener("resize", fit);
+        fit();
+      }
       toggle.addEventListener("click", async () => {
         toggle.disabled = true;
         try {
+          await sizingTask;
           if (!content.hidden) expanded = await OBR.popover.getHeight(id) ?? expanded;
           await OBR.popover.setHeight(id, content.hidden ? expanded : Math.min(expanded, 58));
           render(!content.hidden);
@@ -1470,11 +1549,77 @@
           console.error(error);
         } finally {
           toggle.disabled = false;
+          fit();
         }
       });
       initPanelDrag(mode, heading, () => ({
         ...readDraft(), collapsed: Number(content.hidden), floatingHeight: expanded
       }), () => OBR.notification.show("Okno se nepodařilo přesunout.").catch(console.error), id);
+    }
+
+    function initWorkspaceWindow() {
+      const shell = document.getElementById("workspace-float");
+      const panel = document.getElementById("popover-ui");
+      const heading = shell.querySelector("header");
+      const active = document.getElementById(`${floatingTab}-tab-panel`);
+      const header = panel.querySelector(".panel-header");
+      const input = document.getElementById("msg-input");
+      const history = document.getElementById("dice-history");
+      const library = document.getElementById("bestiary-library").closest("details");
+      const id = PANEL_IDS[mode];
+      document.getElementById("workspace-title").textContent = WORKSPACE_TABS[mode];
+      document.getElementById("workspace-close").addEventListener("click", () => OBR.popover.close(id).catch(console.error));
+      shell.hidden = false;
+      shell.append(panel);
+      if (floatingTab === "dice" && urlParams.get("historyClosed") === "1") {
+        document.getElementById("dice-history-toggle").click();
+      }
+      if (floatingTab === "bestiary" && urlParams.get("libraryClosed") === "1") library.open = false;
+      const draftKey = `screenchat.workspaceDraft.${id}`;
+      if (urlParams.get("resume") === "1" && floatingTab === "chat") {
+        try {
+          input.value = sessionStorage.getItem(draftKey) ?? "";
+          sessionStorage.removeItem(draftKey);
+          input.dispatchEvent(new Event("input"));
+        } catch (error) { console.error(error); }
+      }
+      bindFloatingPanel(mode, heading, panel, () => {
+        if (floatingTab === "dice") return { historyClosed: Number(history.hidden) };
+        if (floatingTab === "bestiary") return { libraryClosed: Number(!library.open) };
+        sessionStorage.setItem(draftKey, input.value);
+        return { resume: "1" };
+      }, id, floatingTab === "chat" ? undefined : {
+        observe: [active, heading],
+        measure: () => active.getBoundingClientRect().height + heading.offsetHeight + header.offsetHeight + 20
+      });
+    }
+
+    function sizeToPanelContent(section) {
+      const body = section.querySelector(".display-settings");
+      return { observe: [body], measure: () => body.offsetHeight + 20 };
+    }
+
+    async function initSnakeWindow() {
+      const { initSnake, submitSnakeScore, snakeLeaderboard } = await import("./snake.js?v=0.12.16");
+      const shell = document.getElementById("snake-ui");
+      const content = document.getElementById("snake-content");
+      const id = PANEL_IDS.snake;
+      const key = `screenchat.snakeDraft.${OBR.room.id}`;
+      const resume = urlParams.get("resume") === "1" ? readStorage(key, null, sessionStorage) : null;
+      const snapshot = initSnake({
+        content, resume,
+        readLeaderboard: async () => snakeLeaderboard(await OBR.room.getMetadata()),
+        watchLeaderboard: (receive) => OBR.room.onMetadataChange((metadata) => receive(snakeLeaderboard(metadata))),
+        submit: (score) => submitSnakeScore(OBR, score, ({ name, score }) => publishMessage({
+          sender: "Snake", senderId: OBR.player.id, duration: 10000, color: "#ffdb57",
+          text: `Nejvyšší skóre ${score} nyní drží ${name}. Napiš /s snake do chatu a poraž ho!`
+        }))
+      });
+      document.getElementById("snake-close").addEventListener("click", () => OBR.popover.close(id).catch(console.error));
+      bindFloatingPanel("snake", shell.querySelector("header"), content, () => {
+        sessionStorage.setItem(key, JSON.stringify(snapshot()));
+        return { resume: "1" };
+      });
     }
 
     async function watchMetadata(onChange) {
@@ -1487,9 +1632,9 @@
       if (!receivedUpdate) onChange(metadata);
     }
 
-    function readStorage(key, fallback) {
+    function readStorage(key, fallback, storage) {
       try {
-        return JSON.parse(localStorage.getItem(key)) ?? fallback;
+        return JSON.parse((storage ?? localStorage).getItem(key)) ?? fallback;
       } catch {
         return fallback;
       }
@@ -1828,7 +1973,7 @@
       bindFloatingPanel("mobile-invites", close.parentElement, document.getElementById("mobile-host-content"), () => {
         const relayAddress = address.value.trim();
         return relayOrigin(relayAddress) ? { relayAddress } : {};
-      });
+      }, MOBILE_INVITES_ID, sizeToPanelContent(document.getElementById("mobile-host")));
     }
 
     function initSettings() {
@@ -1877,7 +2022,8 @@
       }
       updateSaveButton();
       bindFloatingPanel("settings", document.querySelector("#settings-ui .settings-heading"),
-        document.getElementById("settings-content"), readSettings);
+        document.getElementById("settings-content"), readSettings, SETTINGS_ID,
+        sizeToPanelContent(document.getElementById("settings-ui")));
       saveButton.addEventListener("click", async () => {
         const layout = normalizeLayout(readSettings());
         try {
@@ -1997,8 +2143,13 @@
       };
       OBR.player.onChange((player) => updatePlayerColor(player.color));
 
-      const history = [];
-      const seenIds = new Set();
+      const historyKey = `screenchat.sessionHistory.${JSON.stringify([OBR.room.id, playerId])}`;
+      const history = mobile ? [] : readStorage(historyKey, [], sessionStorage);
+      const seenIds = new Set(history.map(({ id }) => id));
+      const saveHistory = () => {
+        if (mobile) return;
+        try { sessionStorage.setItem(historyKey, JSON.stringify(history)); } catch (error) { console.error(error); }
+      };
       let sending = false;
       let sendLimits = { timestamps: [], historyStreak: 0 };
       let replyTo;
@@ -2027,6 +2178,13 @@
       };
       tabs.forEach((tab, index) => {
         tab.addEventListener("click", () => selectTab(tab));
+        if (!mobile) tab.addEventListener("contextmenu", (event) => {
+          event.preventDefault();
+          openPanel(`tab-${tab.id.replace(/-tab$/, "")}`).catch((error) => {
+            console.error(error);
+            showStatus("Plovoucí kartu se nepodařilo otevřít.");
+          });
+        });
         tab.addEventListener("keydown", (event) => {
           const next = {
             ArrowLeft: tabs[(index - 1 + tabs.length) % tabs.length],
@@ -2207,7 +2365,10 @@
           history.push(item);
           changed = true;
         }
-        if (changed) renderHistory();
+        if (changed) {
+          saveHistory();
+          renderHistory();
+        }
       };
 
       const sendMessage = async (draft, fromInput = false) => {
@@ -2233,6 +2394,7 @@
           return;
         }
         const spellCommand = fromInput && /^\/s(?:\s+(.*))?$/is.exec(messageText);
+        const snakeCommand = fromInput && !mobile && /^\/(?:snake|s\s+snake)$/i.test(messageText);
         const chessCommand = fromInput && /^\/chess(?:\s+(.*))?$/i.exec(messageText);
         if (chessCommand) {
           const name = (chessCommand[1] ?? "").trim().replace(/^"([^"]*)"$/, "$1").trim();
@@ -2253,7 +2415,7 @@
           return;
         }
         const gameCommand = fromInput && /^\/(doom|mario|flappy|pacman)$/i.exec(messageText);
-        if (spellCommand || gameCommand) {
+        if (spellCommand || gameCommand || snakeCommand) {
           const query = (spellCommand?.[1] ?? "").trim().replace(/^"([^"]*)"$/, "$1").trim();
           if (spellCommand && !query) {
             showStatus("Napiš název kouzla, například /s firebolt.");
@@ -2263,12 +2425,13 @@
           sendButton.disabled = true;
           showStatus("");
           try {
-            if (gameCommand) await openGame(gameCommand[1].toLowerCase());
+            if (snakeCommand) await openPanel("snake");
+            else if (gameCommand) await openGame(gameCommand[1].toLowerCase());
             else await openSpellLookup(query);
             if (input.value === draft.text) clearInput();
           } catch (error) {
             console.error(error);
-            showStatus(gameCommand ? "Okno hry se nepodařilo otevřít."
+            showStatus(gameCommand || snakeCommand ? "Okno hry se nepodařilo otevřít."
               : "Okno pro vyhledání kouzla se nepodařilo otevřít.");
           } finally {
             sending = false;
@@ -2381,10 +2544,25 @@
 
       clearHistoryButton.addEventListener("click", () => {
         history.length = 0;
+        saveHistory();
         renderHistory();
       });
 
+      if (!mobile) {
+        window.addEventListener("storage", (event) => {
+          if (event.key !== historyKey || event.storageArea !== sessionStorage) return;
+          const shared = readStorage(historyKey, [], sessionStorage);
+          history.length = 0;
+          for (const item of shared) {
+            history.push(item);
+            seenIds.add(item.id);
+          }
+          renderHistory();
+        });
+        renderHistory();
+      }
       watchMetadata((metadata) => rememberMessages(chatMessages(metadata))).catch(console.error);
+      return selectTab;
     }
 
     function playTypico() {

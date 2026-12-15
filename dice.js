@@ -121,19 +121,19 @@ function renderResult(node, { label, detail, total }) {
 
 function resizeDicePanel(OBR) {
   const panel = document.getElementById("dice-tab-panel");
+  const bestiary = document.getElementById("bestiary-tab-panel");
   const header = document.querySelector(".panel-header");
   const rows = [...panel.querySelectorAll(".dice-row-scroll > .dice-controls")];
   const baseWidth = 320; // Default action width in manifest.json.
-  const initialSize = Promise.all([
-    OBR.action.getHeight().catch(() => 420),
-    OBR.action.getWidth().catch(() => baseWidth)
-  ]);
+  const baseHeight = 420; // Default action height in manifest.json.
+  const initialSize = Promise.all([OBR.action.getHeight().catch(() => baseHeight),
+    OBR.action.getWidth().catch(() => baseWidth)]);
   let currentHeight, currentWidth;
   let pending = Promise.resolve();
   const update = () => {
     pending = pending.then(async () => {
-      const [baseHeight, initialWidth] = await initialSize;
-      currentHeight ??= baseHeight;
+      const [initialHeight, initialWidth] = await initialSize;
+      currentHeight ??= initialHeight;
       currentWidth ??= initialWidth;
       let width = baseWidth;
       if (!panel.hidden) {
@@ -144,8 +144,9 @@ function resizeDicePanel(OBR) {
           width = Math.min(viewportWidth, Math.max(baseWidth, Math.ceil(requiredWidth)));
         }
       }
-      const height = panel.hidden ? baseHeight : Math.min(baseHeight * 2,
-        Math.max(baseHeight, Math.ceil(panel.scrollHeight + header.offsetHeight + 28)));
+      const active = !panel.hidden ? panel : !bestiary.hidden ? bestiary : null;
+      const height = active ? Math.min(baseHeight * 2,
+        Math.max(140, Math.ceil(active.getBoundingClientRect().height + header.offsetHeight + 28))) : baseHeight;
       const changes = [];
       if (height !== currentHeight) changes.push(OBR.action.setHeight(height).then(() => { currentHeight = height; }));
       if (width !== currentWidth) changes.push(OBR.action.setWidth(width).then(() => { currentWidth = width; }));
@@ -156,8 +157,10 @@ function resizeDicePanel(OBR) {
   };
   const observer = new ResizeObserver(update);
   observer.observe(panel);
+  observer.observe(bestiary);
   for (const row of rows) observer.observe(row);
-  new MutationObserver(update).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+  const tabs = new MutationObserver(update);
+  for (const section of [panel, bestiary]) tabs.observe(section, { attributes: true, attributeFilter: ["hidden"] });
   update();
 }
 
@@ -209,7 +212,7 @@ function addButton(parent, text, run, title = text) {
   return button;
 }
 
-export function initDice(OBR, { mobile = false } = {}) {
+export function initDice(OBR, { mobile = false, floating = false } = {}) {
   const get = (id) => document.getElementById(id);
   const status = get("dice-status");
   const say = (text) => { status.textContent = text; };
@@ -474,7 +477,7 @@ export function initDice(OBR, { mobile = false } = {}) {
       renderHistory();
     }
   });
-  if (!mobile) resizeDicePanel(OBR);
+  if (!mobile && !floating) resizeDicePanel(OBR);
 }
 
 async function openDiceWindow(OBR, mode, params) {
