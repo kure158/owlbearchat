@@ -1302,6 +1302,8 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   };
 
   const rollMenu = get("creature-roll-menu");
+  const quickBonusRow = get("creature-quick-bonus-row");
+  const quickBonusInput = get("creature-quick-bonus");
   const skillsMenu = get("creature-skills-menu");
   const actionDetails = get("creature-action-details");
   let skillTrigger;
@@ -1313,17 +1315,25 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   const closePopup = (popup) => {
     if (popup.matches(":popover-open")) popup.hidePopover();
   };
-  const openPopup = (popup, anchor) => {
+  const openSidePopup = (popup, anchor, parent, extendBelow = false) => {
     if (!popup.matches(":popover-open")) popup.showPopover({ source: anchor });
     const rect = anchor.getBoundingClientRect();
+    const side = parent.getBoundingClientRect();
+    const right = side.right + 3;
+    const left = right + popup.offsetWidth <= window.innerWidth ? right : side.left - popup.offsetWidth - 3;
+    const top = Math.max(4, extendBelow ? rect.top - popup.firstElementChild.offsetTop :
+      Math.min(rect.top, window.innerHeight - popup.offsetHeight - 4));
+    popup.style.left = `${Math.max(4, left)}px`;
+    popup.style.top = `${top}px`;
+    if (extendBelow) popup.style.maxHeight = `${Math.max(0, window.innerHeight - top - 4)}px`;
+  };
+  const openPopup = (popup, anchor) => {
     if (popup === rollMenu && skillsMenu.contains(anchor)) {
-      const side = skillsMenu.getBoundingClientRect();
-      const right = side.right + 2;
-      const left = right + popup.offsetWidth <= window.innerWidth ? right : side.left - popup.offsetWidth - 2;
-      popup.style.left = `${Math.max(4, left)}px`;
-      popup.style.top = `${Math.max(4, Math.min(rect.top, window.innerHeight - popup.offsetHeight - 4))}px`;
+      openSidePopup(popup, anchor, skillsMenu);
       return;
     }
+    if (!popup.matches(":popover-open")) popup.showPopover({ source: anchor });
+    const rect = anchor.getBoundingClientRect();
     const below = rect.bottom + 2;
     const fitsBelow = below + popup.offsetHeight <= window.innerHeight;
     popup.style.left = `${Math.max(4, Math.min(rect.left, window.innerWidth - popup.offsetWidth - 4))}px`;
@@ -1331,33 +1341,81 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   };
   const closeRoll = () => {
     clearTimeout(rollCloseTimer);
-    closePopup(rollMenu);
     rollAnchor = undefined;
+    closePopup(rollMenu);
   };
   const scheduleRollClose = () => {
     clearTimeout(rollCloseTimer);
-    rollCloseTimer = setTimeout(closeRoll, 180);
+    if (document.activeElement !== quickBonusInput) rollCloseTimer = setTimeout(closeRoll, 180);
   };
-  const showRoll = (control, roll, marker) => {
+  const quickBonusKey = () => `${key}.quickBonuses.${creature.id}`;
+  const readQuickBonuses = () => {
+    try { return JSON.parse(localStorage.getItem(quickBonusKey())) ?? {}; } catch { return {}; }
+  };
+  const getQuickBonus = (type) => {
+    const value = readQuickBonuses()[type];
+    return Number.isInteger(value) && Math.abs(value) <= 999999 ? value : 0;
+  };
+  const showRoll = (control, run, quickType) => {
     clearTimeout(rollCloseTimer);
     if (rollAnchor === control && rollMenu.matches(":popover-open")) return;
     closeRoll();
-    rollAnchor = control;
-    contextRoll = (mode) => performRoll(roll.formula, roll.label, mode, marker);
     control.after(rollMenu);
+    rollAnchor = control;
+    contextRoll = run;
+    quickBonusRow.hidden = !quickType;
+    if (quickType) quickBonusInput.value = String(getQuickBonus(quickType));
     openPopup(rollMenu, control);
   };
+  const bindRollOptions = (control, reveal) => {
+    control.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "mouse" || event.pointerType === "pen") reveal();
+    });
+    control.addEventListener("pointerleave", scheduleRollClose);
+    control.addEventListener("focusout", (event) => {
+      if (rollAnchor === control && !rollMenu.contains(event.relatedTarget)) closeRoll();
+    });
+    const focusOptions = (event) => {
+      event.preventDefault();
+      reveal();
+      rollMenu.querySelector("button").focus();
+    };
+    control.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown") focusOptions(event);
+    });
+    control.addEventListener("contextmenu", focusOptions);
+  };
+  quickBonusInput.addEventListener("input", () => {
+    const type = rollAnchor?.dataset.quickRoll;
+    if (!creature || !type || !quickBonusInput.validity.valid) return;
+    const bonuses = readQuickBonuses();
+    bonuses[type] = Number(quickBonusInput.value);
+    try { localStorage.setItem(quickBonusKey(), JSON.stringify(bonuses)); } catch (error) {
+      console.error(error);
+      report("Bonus se nepodařilo uložit.");
+    }
+  });
+  for (const control of card.querySelectorAll("[data-quick-roll]")) {
+    const type = control.dataset.quickRoll;
+    const run = (mode) => performRoll(`1d20${signed(getQuickBonus(type))}`, control.getAttribute("aria-label"), mode);
+    control.addEventListener("click", () => {
+      closeRoll();
+      run("");
+    });
+    if (!detached) bindRollOptions(control, () => showRoll(control, run, type));
+  }
   rollMenu.addEventListener("pointerenter", () => {
     clearTimeout(rollCloseTimer);
     if (skillsMenu.contains(rollMenu)) clearTimeout(skillsCloseTimer);
   });
   rollMenu.addEventListener("pointerleave", scheduleRollClose);
   rollMenu.addEventListener("focusout", (event) => {
-    if (!rollMenu.contains(event.relatedTarget) && event.relatedTarget !== rollAnchor) closeRoll();
+    if (rollAnchor && !rollMenu.contains(event.relatedTarget) && event.relatedTarget !== rollAnchor) closeRoll();
   });
   rollMenu.addEventListener("click", (event) => {
     const mode = event.target.closest("[data-roll-mode]")?.dataset.rollMode;
     if (!mode || !contextRoll) return;
+    if (rollAnchor?.dataset.quickRoll && !quickBonusInput.reportValidity()) return;
     closeRoll();
     contextRoll(mode);
   });
@@ -1425,9 +1483,13 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     filterEmpty.hidden = filterButton.hidden || !active || activeMatches > 0;
   };
   const showFilterLevels = (shown) => {
-    filterLevels.hidden = !shown;
+    if (shown) openSidePopup(filterLevels, filterSpell, filterMenu, true);
+    else closePopup(filterLevels);
     filterSpell.setAttribute("aria-expanded", String(shown));
   };
+  filterMenu.addEventListener("beforetoggle", (event) => {
+    if (event.newState === "closed") showFilterLevels(false);
+  });
   for (let level = 0; level <= 9; level++) {
     const option = button(filterLevels, level === 0 ? "Cantrip" : `LVL ${level}`, () => setFilter(`lvl:${level}`));
     option.dataset.filter = `lvl:${level}`;
@@ -1453,10 +1515,11 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   filterButton.addEventListener("click", openFilter);
   filterMenu.addEventListener("pointerenter", () => clearTimeout(filterCloseTimer));
   filterMenu.addEventListener("pointerleave", scheduleFilterClose);
+  filterLevels.addEventListener("pointerenter", () => clearTimeout(filterCloseTimer));
+  filterLevels.addEventListener("pointerleave", scheduleFilterClose);
   for (const option of filterMenu.querySelectorAll(":scope > button")) {
     option.addEventListener("pointerenter", () => {
       showFilterLevels(option === filterSpell);
-      openPopup(filterMenu, filterButton);
     });
     option.addEventListener("focus", () => showFilterLevels(option === filterSpell));
     option.addEventListener("click", () => setFilter(option.dataset.filter));
@@ -1555,24 +1618,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       let parsed;
       try { parsed = parseDiceFormula(roll.formula); } catch { /* Older records may contain invalid formulas. */ }
       if (!detached && parsed?.dice.size === 1 && parsed.dice.get(20) === 1) {
-        control.addEventListener("pointerenter", (event) => {
-          if (event.pointerType === "mouse" || event.pointerType === "pen") showRoll(control, roll, marker);
-        });
-        control.addEventListener("pointerleave", scheduleRollClose);
-        control.addEventListener("focusout", (event) => {
-          if (rollAnchor === control && !rollMenu.contains(event.relatedTarget)) closeRoll();
-        });
-        control.addEventListener("keydown", (event) => {
-          if (event.key !== "ArrowDown") return;
-          event.preventDefault();
-          showRoll(control, roll, marker);
-          rollMenu.querySelector("button").focus();
-        });
-        control.addEventListener("contextmenu", (event) => {
-          event.preventDefault();
-          showRoll(control, roll, marker);
-          rollMenu.querySelector("button").focus();
-        });
+        bindRollOptions(control, () => showRoll(control, (mode) => performRoll(roll.formula, roll.label, mode, marker)));
       }
       if (marker) {
         target.className = "creature-action-roll";
