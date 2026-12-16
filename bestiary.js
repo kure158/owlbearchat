@@ -3,6 +3,17 @@ import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } fr
 const DATA_ROOT = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/";
 const BESTIARY_URL = "https://5e.tools/bestiary.html";
 const ABILITIES = ["str", "dex", "con", "int", "wis", "cha"];
+const SKILLS_BY_ABILITY = {
+  str: [["Atletika", "Athletics"]],
+  dex: [["Akrobacie", "Acrobatics"], ["Čachry", "Sleight of Hand", "Kejkle"], ["Nenápadnost", "Stealth"]],
+  con: [],
+  int: [["Mystika", "Arcana", "Magie"], ["Historie", "History"], ["Pátrání", "Investigation", "Vyšetřování"],
+    ["Příroda", "Nature"], ["Náboženství", "Religion"]],
+  wis: [["Zacházení se zvířaty", "Animal Handling", "Ovládání zvířat"], ["Vhled", "Insight"],
+    ["Lékařství", "Medicine", "Medicína"], ["Vnímání", "Perception", "Postřeh"], ["Přežití", "Survival"]],
+  cha: [["Klamání", "Deception", "Klam"], ["Zastrašování", "Intimidation"],
+    ["Vystupování", "Performance", "Umění"], ["Přesvědčování", "Persuasion", "Přesvědčivost"]]
+};
 const WINDOW_BAR_HEIGHT = 48;
 const SECTIONS = [
   ["trait", "Vlastnosti"], ["action", "Akce"], ["bonus", "Bonusové akce"],
@@ -445,7 +456,8 @@ export function customStatblock(form, spells = []) {
     if (text) creature.sections.push({ title, entries: [{ lines: text.split(/\r?\n/) }] });
   }
   if (spells.length) {
-    creature.sections.push({ title: "Akce", entries: spells.map(({ name, lines }) => ({ label: name, lines: lines.map(plain) })) });
+    creature.sections.push({ title: "Akce", entries: spells.map(({ name, lines, level }) =>
+      ({ label: name, lines: lines.map(plain), spellLevel: level })) });
     for (const spell of spells) creature.rolls.push(...actionRolls(spell.name, spell.lines));
   }
   creature.rolls.unshift(...readRollLines(String(form.get("rolls") ?? "")));
@@ -529,15 +541,8 @@ function setupSpellPicker(parent, { addId, initial = [] } = {}) {
     const source = matches.value;
     add.disabled = true;
     try {
-      const index = await fetchData("data/spells/index.json");
-      const file = index[source];
-      if (!/^spells-[\w-]+\.json$/i.test(file ?? "")) throw new Error("Zdroj kouzla chybí.");
-      const { spell: spells } = await fetchData(`data/spells/${file}`);
-      const canonical = decodeURIComponent(entry.u.slice(0, entry.u.lastIndexOf("_")));
-      const spell = spells.find((record) => normalize(record.name) === normalize(canonical)) ??
-        spells.find((record) => normalize(record.name) === normalize(entry.n));
-      if (!spell) throw new Error("Kouzlo nebylo nalezeno.");
-      selected.set(entry.u, { hash: entry.u, name: spell.name, lines: [...entryLines(spell.entries),
+      const spell = await loadIndexedSpell(source, entry.u, entry.n);
+      selected.set(entry.u, { hash: entry.u, name: spell.name, level: spell.level, lines: [...entryLines(spell.entries),
         ...entryLines(spell.entriesHigherLevel), `https://5e.tools/spells.html#${entry.u}`] });
       status.textContent = "";
       render();
@@ -550,6 +555,19 @@ function setupSpellPicker(parent, { addId, initial = [] } = {}) {
   parent.append(status, list);
   render();
   return { values: () => [...selected.values()], reset() { selected.clear(); render(); } };
+}
+
+async function loadIndexedSpell(source, hash, name) {
+  const index = await fetchData("data/spells/index.json");
+  const key = Object.keys(index).find((candidate) => candidate.toLowerCase() === source.toLowerCase());
+  const file = index[key];
+  if (!/^spells-[\w-]+\.json$/i.test(file ?? "")) throw new Error("Zdroj kouzla chybí.");
+  const { spell: spells } = await fetchData(`data/spells/${file}`);
+  const canonical = normalize(decodeURIComponent(hash.slice(0, hash.lastIndexOf("_"))));
+  const spell = spells.find((entry) => normalize(entry.name) === canonical) ??
+    spells.find((entry) => normalize(entry.name) === normalize(name));
+  if (!spell) throw new Error("Kouzlo nebylo nalezeno.");
+  return spell;
 }
 
 export function readCreatureImport(raw) {
@@ -1037,27 +1055,41 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   });
   const pages = [...card.querySelectorAll("[data-creature-page]")];
   const selectPage = (page) => {
+    closePopup(skillsMenu);
+    closePopup(actionDetails);
+    closeRoll();
     for (const tab of pages) {
       const selected = tab.dataset.creaturePage === page;
-      tab.setAttribute("aria-pressed", String(selected));
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
       get(`creature-page-${tab.dataset.creaturePage}`).hidden = !selected;
     }
   };
-  for (const tab of pages) tab.addEventListener("click", () => selectPage(tab.dataset.creaturePage));
-
-
-  for (const mode of ["ADV", "DIS"]) {
-    const control = get(`creature-${mode.toLowerCase()}`);
-    control.addEventListener("click", () => performRoll("2d20", mode, mode));
+  for (const [index, tab] of pages.entries()) {
+    tab.addEventListener("click", () => selectPage(tab.dataset.creaturePage));
+    tab.addEventListener("keydown", (event) => {
+      const next = {
+        ArrowLeft: pages.at(index - 1), ArrowRight: pages[(index + 1) % pages.length],
+        Home: pages[0], End: pages.at(-1)
+      }[event.key];
+      if (!next) return;
+      event.preventDefault();
+      selectPage(next.dataset.creaturePage);
+      next.focus();
+    });
   }
   const setCollapsed = (collapsed) => {
     content.hidden = collapsed;
+    if (collapsed) {
+      closePopup(get("creature-skills-menu"));
+      closePopup(get("creature-action-details"));
+      closeRoll();
+    }
     toggle.setAttribute("aria-expanded", String(!collapsed));
     toggle.setAttribute("aria-label", collapsed ? "Rozbalit kartu" : "Sbalit kartu");
     toggle.title = toggle.getAttribute("aria-label");
   };
   toggle.hidden = Boolean(detached);
-  setCollapsed(params.get("collapsed") === "1");
   toggle.addEventListener("click", async () => {
     const collapsed = !content.hidden;
     toggle.disabled = true;
@@ -1139,13 +1171,89 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   };
 
   const rollMenu = get("creature-roll-menu");
+  const skillsMenu = get("creature-skills-menu");
+  const actionDetails = get("creature-action-details");
+  let skillTrigger;
+  let rollAnchor;
   let contextRoll;
+  let rollCloseTimer;
+  const closePopup = (popup) => {
+    if (popup.matches(":popover-open")) popup.hidePopover();
+  };
+  const openPopup = (popup, anchor) => {
+    if (!popup.matches(":popover-open")) popup.showPopover({ source: anchor });
+    const rect = anchor.getBoundingClientRect();
+    if (popup === rollMenu && skillsMenu.contains(anchor)) {
+      const side = skillsMenu.getBoundingClientRect();
+      const right = side.right + 2;
+      const left = right + popup.offsetWidth <= window.innerWidth ? right : side.left - popup.offsetWidth - 2;
+      popup.style.left = `${Math.max(4, left)}px`;
+      popup.style.top = `${Math.max(4, Math.min(rect.top, window.innerHeight - popup.offsetHeight - 4))}px`;
+      return;
+    }
+    const below = rect.bottom + 2;
+    const fitsBelow = below + popup.offsetHeight <= window.innerHeight;
+    popup.style.left = `${Math.max(4, Math.min(rect.left, window.innerWidth - popup.offsetWidth - 4))}px`;
+    popup.style.top = `${Math.max(4, fitsBelow ? below : rect.top - popup.offsetHeight - 2)}px`;
+  };
+  const closeRoll = () => {
+    clearTimeout(rollCloseTimer);
+    closePopup(rollMenu);
+    rollAnchor = undefined;
+  };
+  const scheduleRollClose = () => {
+    clearTimeout(rollCloseTimer);
+    rollCloseTimer = setTimeout(closeRoll, 180);
+  };
+  const showRoll = (control, roll, marker) => {
+    clearTimeout(rollCloseTimer);
+    if (rollAnchor === control && rollMenu.matches(":popover-open")) return;
+    closeRoll();
+    rollAnchor = control;
+    contextRoll = (mode) => performRoll(roll.formula, roll.label, mode, marker);
+    control.after(rollMenu);
+    openPopup(rollMenu, control);
+  };
+  rollMenu.addEventListener("pointerenter", () => clearTimeout(rollCloseTimer));
+  rollMenu.addEventListener("pointerleave", scheduleRollClose);
+  rollMenu.addEventListener("focusout", (event) => {
+    if (!rollMenu.contains(event.relatedTarget) && event.relatedTarget !== rollAnchor) closeRoll();
+  });
   rollMenu.addEventListener("click", (event) => {
     const mode = event.target.closest("[data-roll-mode]")?.dataset.rollMode;
     if (!mode || !contextRoll) return;
-    rollMenu.hidePopover();
+    closeRoll();
     contextRoll(mode);
   });
+  skillsMenu.addEventListener("beforetoggle", (event) => {
+    if (event.newState !== "closed") return;
+    skillTrigger?.setAttribute("aria-expanded", "false");
+    skillTrigger = undefined;
+    closeRoll();
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!rollAnchor?.contains(event.target) && !rollMenu.contains(event.target)) closeRoll();
+    if (skillTrigger && !skillTrigger.contains(event.target) && !skillsMenu.contains(event.target)) {
+      closePopup(skillsMenu);
+    }
+  });
+  window.addEventListener("blur", () => {
+    closePopup(skillsMenu);
+    closeRoll();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (rollAnchor) {
+      const anchor = rollAnchor;
+      if (rollMenu.contains(document.activeElement)) anchor.focus();
+      closeRoll();
+    } else if (skillTrigger) {
+      const trigger = skillTrigger;
+      closePopup(skillsMenu);
+      trigger.focus();
+    }
+  });
+  setCollapsed(params.get("collapsed") === "1");
 
   const render = (next) => {
     creature = next;
@@ -1161,9 +1269,14 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       vitals.append(statIcon(label), " " + (values[label].match(/^\d+/)?.[0] ?? values[label]));
     }
     const facts = get("creature-facts");
+    const listedSkills = new Map(numberPairs(values.Dovednosti).map(([label, bonus]) => [normalize(label), { label, bonus }]));
+    const knownSkills = new Set(Object.values(SKILLS_BY_ABILITY).flat(2).map(normalize));
     facts.replaceChildren();
-    for (const [label, value] of next.facts) {
+    for (const [label, original] of next.facts) {
       if (["Typ", "Velikost", "Přesvědčení"].includes(label)) continue;
+      const value = label === "Dovednosti" ? original.split(/[,;]/).map((part) => part.trim())
+        .filter((part) => !knownSkills.has(normalize(part.replace(/\s+[+-]?\d+$/, "")))).join(", ") : original;
+      if (!value) continue;
       const term = document.createElement("dt");
       const detail = document.createElement("dd");
       if (label === "AC" || label === "HP") term.append(statIcon(label));
@@ -1172,39 +1285,58 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       facts.append(term, detail);
     }
     const stats = get("creature-stats");
-    const skills = get("creature-skills");
     const actions = get("creature-actions");
+    const bonus = get("creature-bonus");
     const special = get("creature-special");
     const rolls = get("creature-rolls");
-    for (const element of [stats, skills, actions, special, rolls]) element.replaceChildren();
+    closePopup(skillsMenu);
+    closePopup(actionDetails);
+    closeRoll();
+    for (const element of [stats, actions, bonus, special, rolls]) element.replaceChildren();
     criticalMarker = undefined;
     resultOutput.textContent = "";
     const used = new Set();
 
-    const addRoll = (parent, roll, caption = roll.label, isAction = false) => {
+    const addRoll = (parent, roll, caption = `${roll.label} ${roll.formula}`, isAction = false) => {
       used.add(roll);
-      if (!roll.formula && /^-+$/.test(caption)) {
+      if (!roll.formula && /^-+$/.test(roll.label.split(" · ").at(-1))) {
         const gap = document.createElement("span");
         gap.className = "creature-roll-gap";
-        gap.style.width = `${caption.length * 3}px`;
+        gap.style.width = `${roll.label.split(" · ").at(-1).length * 3}px`;
         gap.setAttribute("aria-hidden", "true");
         parent.append(gap);
         return;
       }
       const target = isAction ? document.createElement("span") : parent;
       const marker = isAction ? document.createElement("span") : undefined;
-      const control = button(target, `${caption} ${roll.formula}`, () => performRoll(roll.formula, roll.label, "", marker));
-      if (!mobile && !detached) control.addEventListener("contextmenu", (event) => {
-        let parsed;
-        try { parsed = parseDiceFormula(roll.formula); } catch { return; }
-        if (parsed.dice.size !== 1 || parsed.dice.get(20) !== 1) return;
-        event.preventDefault();
-        contextRoll = (mode) => performRoll(roll.formula, roll.label, mode, marker);
-        rollMenu.showPopover();
-        rollMenu.style.left = `${Math.max(0, Math.min(event.clientX, window.innerWidth - rollMenu.offsetWidth))}px`;
-        rollMenu.style.top = `${Math.max(0, Math.min(event.clientY, window.innerHeight - rollMenu.offsetHeight))}px`;
-        rollMenu.querySelector("button").focus();
+      const control = button(target, caption, () => {
+        closeRoll();
+        performRoll(roll.formula, roll.label, "", marker);
       });
+      control.title = `${roll.label} · ${roll.formula}`;
+      control.setAttribute("aria-label", caption.startsWith(roll.label) ? caption : `${roll.label} ${caption}`);
+      let parsed;
+      try { parsed = parseDiceFormula(roll.formula); } catch { /* Older records may contain invalid formulas. */ }
+      if (!detached && parsed?.dice.size === 1 && parsed.dice.get(20) === 1) {
+        control.addEventListener("pointerenter", (event) => {
+          if (event.pointerType === "mouse" || event.pointerType === "pen") showRoll(control, roll, marker);
+        });
+        control.addEventListener("pointerleave", scheduleRollClose);
+        control.addEventListener("focusout", (event) => {
+          if (rollAnchor === control && !rollMenu.contains(event.relatedTarget)) closeRoll();
+        });
+        control.addEventListener("keydown", (event) => {
+          if (event.key !== "ArrowDown") return;
+          event.preventDefault();
+          showRoll(control, roll, marker);
+          rollMenu.querySelector("button").focus();
+        });
+        control.addEventListener("contextmenu", (event) => {
+          event.preventDefault();
+          showRoll(control, roll, marker);
+          rollMenu.querySelector("button").focus();
+        });
+      }
       if (marker) {
         target.className = "creature-action-roll";
         marker.className = "critical-hit";
@@ -1215,40 +1347,127 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       }
     };
 
+    const statCell = (text, className = "creature-stat-cell") => {
+      const cell = document.createElement("div");
+      cell.className = className;
+      cell.textContent = text;
+      stats.append(cell);
+      return cell;
+    };
+    statCell("");
     for (const ability of ABILITIES) {
-      if (!Number.isInteger(next.stats[ability])) continue;
-      const key = ability.toUpperCase();
-      const column = document.createElement("div");
-      const heading = document.createElement("strong");
-      heading.textContent = `${key} ${next.stats[ability]}`;
-      column.append(heading);
-      for (const [label, caption] of [[`${key} · test`, "Test"], [`${key} · záchrana`, "Záchrana"]]) {
-        const roll = next.rolls.find((candidate) => candidate.label === label);
-        if (roll) addRoll(column, roll, caption);
-      }
-      stats.append(column);
+      const heading = statCell("", "creature-stat-heading");
+      const label = document.createElement("strong");
+      label.textContent = ability.toUpperCase();
+      const score = document.createElement("span");
+      score.textContent = next.stats[ability] ?? "–";
+      heading.append(label, score);
     }
-
-    for (const skill of (next.facts.find(([label]) => label === "Dovednosti")?.[1] ?? "").split(", ").filter(Boolean)) {
-      const label = skill.replace(/ [+-]?\d+$/, "");
-      const roll = next.rolls.find((candidate) => candidate.label === label);
-      if (roll) addRoll(skills, roll);
+    for (const row of ["Test", "Záchrana"]) {
+      statCell(row, "creature-stat-label");
+      for (const ability of ABILITIES) {
+        const label = `${ability.toUpperCase()} · ${row.toLowerCase()}`;
+        const roll = next.rolls.find((candidate) => candidate.label === label);
+        const cell = statCell(roll ? "" : "–");
+        if (roll) {
+          let caption = roll.formula;
+          try { caption = signed(parseDiceFormula(roll.formula).bonus); } catch { /* Display the original formula. */ }
+          addRoll(cell, roll, caption);
+        }
+      }
+    }
+    statCell("Dovednosti", "creature-stat-label");
+    for (const ability of ABILITIES) {
+      const key = ability.toUpperCase();
+      const score = next.stats[ability];
+      const abilityBonus = Number.isInteger(score) ? Math.floor((score - 10) / 2) : undefined;
+      const skillRolls = [];
+      for (const aliases of SKILLS_BY_ABILITY[ability]) {
+        const names = aliases.map(normalize);
+        const existing = next.rolls.find((roll) => names.includes(normalize(roll.label)));
+        const listed = names.map((name) => listedSkills.get(name)).find(Boolean);
+        const modifier = listed?.bonus ?? abilityBonus;
+        if (existing) used.add(existing);
+        if (existing || modifier !== undefined) skillRolls.push(existing ?? {
+          label: listed?.label ?? aliases[0], formula: `1d20${signed(modifier)}`
+        });
+      }
+      const trigger = button(statCell(""), "●", () => {
+        if (skillTrigger === trigger) {
+          closePopup(skillsMenu);
+          return;
+        }
+        closePopup(skillsMenu);
+        closeRoll();
+        skillsMenu.querySelector("strong").textContent = `Dovednosti · ${key}`;
+        const items = skillsMenu.querySelector("div");
+        items.replaceChildren();
+        for (const roll of skillRolls) {
+          let value = roll.formula;
+          try { value = signed(parseDiceFormula(roll.formula).bonus); } catch { /* Keep the original value. */ }
+          addRoll(items, roll, `${roll.label} ${value}`);
+        }
+        if (!skillRolls.length) items.textContent = "Pro tuto vlastnost nejsou uvedené dovednosti.";
+        skillTrigger = trigger;
+        trigger.setAttribute("aria-expanded", "true");
+        openPopup(skillsMenu, trigger);
+      });
+      trigger.className = "creature-skills-trigger";
+      trigger.title = `Dovednosti · ${key}`;
+      trigger.setAttribute("aria-label", trigger.title);
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.setAttribute("aria-controls", skillsMenu.id);
     }
     for (const section of next.sections) {
-      const target = ["Akce", "Bonusové akce", "Reakce", "Vlastnosti a akce"].includes(section.title) ? actions : special;
-      const heading = document.createElement("h2");
-      heading.textContent = section.title;
-      heading.className = sectionAccent(section.title);
-      target.append(heading);
+      const target = section.title === "Bonusové akce" ? bonus :
+        ["Akce", "Reakce", "Vlastnosti a akce", "Sesílání kouzel", "Legendární akce", "Mytické akce", "Akce doupěte"]
+          .includes(section.title) ? actions : special;
+      if (target === special) {
+        const heading = document.createElement("h2");
+        heading.textContent = section.title;
+        heading.className = sectionAccent(section.title);
+        target.append(heading);
+      }
       for (const entry of section.entries) {
+        const tile = target !== special;
+        const label = entry.label ?? section.title;
         const block = document.createElement("section");
-        block.className = "stat-action";
-        if (entry.label) {
-          const name = document.createElement("h3");
-          name.textContent = entry.label;
-          block.append(name);
+        block.className = tile ? "creature-action-tile" : "stat-action";
+        const name = document.createElement("h3");
+        if (!tile) name.textContent = label;
+        block.append(name);
+        if (tile) {
+          const level = Number.isInteger(entry.spellLevel) ? entry.spellLevel : undefined;
+          const link = entry.lines.find((line) => line.startsWith("https://5e.tools/spells.html#"));
+          const spell = level !== undefined || section.title === "Sesílání kouzel" || Boolean(link);
+          const meta = document.createElement("p");
+          meta.className = "creature-action-meta";
+          const spellLabel = (value) => value === 0 ? "Cantrip · lvl. 0" :
+            `Kouzlo${value === undefined ? "" : ` · lvl. ${value}`}`;
+          meta.textContent = spell ? spellLabel(level) : section.title;
+          if (link && level === undefined) {
+            const hash = link.slice(link.indexOf("#") + 1);
+            loadIndexedSpell(hash.split("_").at(-1), hash, label).then((record) => {
+              if (Number.isInteger(record.level)) meta.textContent = spellLabel(record.level);
+            }).catch(() => { /* Keep the spell label if its source is unavailable. */ });
+          }
+          block.append(meta);
+          const open = button(name, label, () => {
+            closeRoll();
+            get("creature-action-title").textContent = label;
+            const body = get("creature-action-description");
+            body.replaceChildren(...(entry.lines.length ? entry.lines : ["Bez dalšího popisu."]).map((line) => {
+              const paragraph = document.createElement("p");
+              paragraph.textContent = line;
+              return paragraph;
+            }));
+            openPopup(actionDetails, open);
+          });
+          open.className = "creature-action-open";
+          open.setAttribute("aria-label", `Podrobnosti · ${label}`);
+          open.setAttribute("aria-controls", actionDetails.id);
         }
-        if (entry.lines.length) {
+        if (!tile && entry.lines.length) {
           const description = document.createElement("details");
           description.className = "creature-description";
           const summary = document.createElement("summary");
@@ -1265,15 +1484,16 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
           const row = document.createElement("div");
           row.className = "creature-action-rolls";
           for (const roll of next.rolls.filter(({ label }) => label.startsWith(entry.label + " · "))) {
-            addRoll(row, roll, roll.label.slice(entry.label.length + 3), target === actions);
+            addRoll(row, roll, tile ? roll.formula : `${roll.label.slice(entry.label.length + 3)} ${roll.formula}`, tile);
           }
           if (row.childElementCount) block.append(row);
         }
         target.append(block);
       }
     }
-    for (const roll of next.rolls.filter((entry) => !used.has(entry))) addRoll(rolls, roll, roll.label, true);
-    if (!skills.childElementCount) skills.textContent = "Bez uvedených dovedností.";
+    for (const roll of next.rolls.filter((entry) => !used.has(entry))) addRoll(rolls, roll, undefined, true);
+    if (!actions.childElementCount) actions.textContent = "Bez uvedených akcí.";
+    if (!bonus.childElementCount && !rolls.childElementCount) bonus.textContent = "Bez bonusových akcí a hodů.";
     if (!special.childElementCount) special.textContent = "Bez zvláštních vlastností.";
     source.hidden = !next.hash;
     if (next.hash) source.href = `${BESTIARY_URL}#${next.hash}`;
@@ -1339,14 +1559,15 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       if (!sectionList.some((section) => section.title === title)) sectionList.push({ title, entries: [] });
     }
     const assigned = new Set();
-    const buildEntry = (group, { label, lines }, withRolls) => {
+    const buildEntry = (group, { label, lines, spellLevel }, withRolls) => {
       const row = document.createElement("div");
       row.className = "creature-edit-entry";
       group.append(row);
       const entry = {
         row,
         name: field(row, "Název", label),
-        body: field(row, "Popis", lines.join("\n"), true)
+        body: field(row, "Popis", lines.join("\n"), true),
+        spellLevel
       };
       if (withRolls) {
         const prefix = label ? label + " · " : "";
@@ -1427,8 +1648,9 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       if (!title) throw new Error("Zadej název příšery.");
       const stats = Object.fromEntries(scores.map(([key, input]) => [key, input.value ? input.valueAsNumber : undefined]));
       const actions = sections.map(({ title, entries }) => ({
-        title, entries: entries.map(({ name, body }) => ({
-          label: name.value.trim() || undefined, lines: body.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+        title, entries: entries.map(({ name, body, spellLevel }) => ({
+          label: name.value.trim() || undefined, lines: body.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+          ...(Number.isInteger(spellLevel) ? { spellLevel } : {})
         })).filter(({ label, lines }) => label || lines.length)
       })).filter(({ entries }) => entries.length);
       const actionRollsDraft = sections.flatMap(({ entries }) => entries.flatMap(({ name, rolls }) => {
@@ -1455,7 +1677,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         const source = `https://5e.tools/spells.html#${spell.hash}`;
         if (actions.some(({ entries }) => entries.some(({ lines }) => lines.includes(source)))) continue;
         const group = actions.find(({ title }) => title === "Akce");
-        const entry = { label: spell.name, lines: spell.lines.map(plain) };
+        const entry = { label: spell.name, lines: spell.lines.map(plain), spellLevel: spell.level };
         if (group) group.entries.push(entry);
         else actions.push({ title: "Akce", entries: [entry] });
         updatedRolls.push(...actionRolls(spell.name, spell.lines));

@@ -70,12 +70,12 @@
       align-items: center;
     }
 
-    .panel-header [role="tablist"] {
+    .panel-header [role="tablist"], .creature-nav[role="tablist"] {
       display: flex; gap: 3px; padding: 3px; border: 1px solid var(--border);
       border-radius: 12px; background: rgb(0 0 0 / 21%); box-shadow: var(--inner-edge);
     }
-    .panel-header [role="tab"] { padding-inline: 8px; border: 1px solid transparent; background: transparent; color: var(--muted); box-shadow: none; }
-    .panel-header [role="tab"][aria-selected="true"] { border-color: var(--accent-line); background: var(--accent-fill); color: var(--accent-text); }
+    :is(.panel-header, .creature-nav) [role="tab"] { padding-inline: 8px; border: 1px solid transparent; background: transparent; color: var(--muted); box-shadow: none; }
+    :is(.panel-header, .creature-nav) [role="tab"][aria-selected="true"] { border-color: var(--accent-line); background: var(--accent-fill); color: var(--accent-text); }
     .panel-header [aria-selected="true"] img { filter: var(--accent-icon); }
     #mobile-host { font-size: 0.8rem; }
     #mobile-host-form { display: grid; gap: 5px; margin: 8px 0; }
@@ -148,20 +148,19 @@
     #creature-title, #creature-subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
     #creature-title { font-size: 1rem; }
     #creature-subtitle { color: var(--muted); font-size: 0.7rem; }
-    #creature-vitals { flex-shrink: 0; font-size: 0.72rem; color: var(--accent-text); }
+    #creature-vitals { flex-shrink: 0; font-size: 1.08rem; color: var(--accent-text); }
+    #creature-vitals .stat-icon { width: 21px; height: 21px; vertical-align: middle; }
     #bestiary-content { flex: 1; min-height: 0; padding: 8px 12px; overflow-y: auto; scrollbar-width: none; font-size: 0.85rem; }
     #bestiary-measure { display: flow-root; }
     #creature-facts { margin: 8px 0; }
     #creature-facts dt { font-weight: 600; }
     #creature-facts dd { margin: 0 0 3px; }
-    #creature-actions h2 { font-size: 0.95rem; }
-    #creature-actions p { margin: 5px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #creature-special p, #creature-action-details p { margin: 5px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     #creature-rolls { margin: 5px 0; }
     #creature-rolls button { text-align: left; }
     #creature-result { display: block; min-height: 2.8em; margin-top: 5px; color: var(--text); }
-    .creature-action-rolls { display: flex; flex-wrap: wrap; align-items: flex-start; }
-    .creature-action-roll { position: relative; display: inline-flex; padding-bottom: 16px; }
-    .stat-action .creature-action-roll button { margin: 0; }
+    .creature-action-rolls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 3px; }
+    .creature-action-roll { position: relative; display: inline-flex; padding-bottom: 16px; min-width: 0; }
     .creature-roll-gap { flex: 0 0 auto; }
     .spell-match-full { display: block; white-space: normal; overflow-wrap: anywhere; color: var(--text); }
     #creature-matches { max-width: 100%; }
@@ -174,12 +173,29 @@
     #token-picker-list { overflow-y: auto; margin: 0; padding: 0; list-style: none; }
     #token-picker-list li { height: 30px; }
     #token-picker-list button { width: 100%; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .creature-nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 0; border-bottom: 1px solid var(--border); }
-    .creature-nav button[aria-pressed="true"] { border-color: var(--accent-line); color: var(--accent-text); background: var(--accent-fill); }
+    .creature-nav { flex-wrap: wrap; }
     #creature-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 8px; }
     #creature-facts dd { overflow-wrap: anywhere; }
-    #creature-stats > div { background: var(--surface); padding: 4px; border-radius: 6px; text-align: center; }
-    #creature-stats button, .stat-action button { margin: 3px 2px 0; padding: 3px 5px; font-size: 0.72rem; color: var(--accent-text); }
+    #creature-stats { display: grid; grid-template-columns: max-content repeat(6, minmax(0, 1fr)); gap: 3px; align-items: stretch; }
+    .creature-stat-heading, .creature-stat-cell { text-align: center; font-size: 0.73rem; }
+    .creature-stat-heading { display: grid; padding: 3px 0; background: var(--surface); border-radius: 6px; }
+    .creature-stat-heading span, .creature-stat-label { color: var(--muted); }
+    .creature-stat-label { align-self: center; font-size: 0.7rem; }
+    .creature-stat-cell > button, .creature-action-roll > button, .stat-action .creature-action-rolls > button {
+      padding: 2px 4px; font-size: 0.72rem; color: var(--accent-text); overflow-wrap: anywhere;
+    }
+    .creature-stat-cell > .creature-skills-trigger { padding: 0 5px; font-size: 0.9rem; line-height: 1.2; }
+    .creature-skills-trigger[aria-expanded="true"] { background: var(--accent-fill); border-color: var(--accent-line); }
+    .creature-action-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    @media (max-width: 350px) { .creature-action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .creature-action-tile { position: relative; display: grid; align-content: start; gap: 3px; padding: 7px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-control); overflow-wrap: anywhere; }
+    .creature-action-tile h3 { margin: 0; font-size: 0.82rem; }
+    .creature-action-meta { margin: 0 0 2px; color: var(--muted); font-size: 0.7rem; }
+    .creature-action-open { display: block; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; overflow-wrap: anywhere; }
+    .creature-action-open::after { content: ""; position: absolute; inset: 0; }
+    .creature-action-tile .creature-action-rolls { position: relative; pointer-events: none; }
+    .creature-action-tile .creature-action-rolls button { pointer-events: auto; }
+    .creature-action-tile .critical-hit { white-space: normal; font-size: 0.54rem; }
     .stat-action { border-top: 1px solid var(--border); padding: 5px 0; }
     .stat-action h3 { margin: 0; font-size: 0.9rem; }
     #chess-ui { height: 100%; padding: 10px; overflow-y: auto; }
@@ -451,12 +467,15 @@
     .desktop-bestiary #bestiary-library li { height: 30px; }
     .desktop-bestiary #bestiary-library li > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .desktop-bestiary #bestiary-library { max-height: 345px; }
-    #creature-roll-menu {
-      position: fixed; inset: auto; margin: 0; padding: 4px; background: var(--bg);
-      border: 1px solid var(--border); border-radius: var(--radius-control); z-index: 1;
+    .creature-popup {
+      position: fixed; inset: auto; margin: 0; padding: 6px; background: var(--bg);
+      border: 1px solid var(--border); border-radius: var(--radius-control);
+      box-shadow: var(--shadow-card); color: var(--text); max-height: calc(100dvh - 8px); overflow: auto;
     }
-    #creature-roll-menu button { display: block; width: 100%; text-align: left; }
-    #creature-roll-menu button + button { margin-top: 3px; }
+    #creature-roll-menu { padding: 3px; pointer-events: auto; }
+    #creature-roll-menu button { padding: 3px 5px; }
+    #creature-skills-menu > div > button { display: block; width: 100%; margin-top: 3px; text-align: left; }
+    #creature-action-details { width: min(320px, calc(100vw - 8px)); }
     #snake-content { flex: 1; min-height: 0; padding: 0 10px 10px; overflow-y: auto; scrollbar-width: none; }
     #snake-board { display: block; width: min(100%, 300px); height: auto; margin: 6px auto; border-radius: 10px; }
     #snake-status, #snake-scores { margin-block: 6px; }
@@ -869,24 +888,20 @@
         <output id="creature-match-full" class="spell-match-full"></output>
       </div>
       <article id="creature-card" hidden>
-        <div class="creature-nav" aria-label="Sekce statblocku">
-          <button type="button" data-creature-page="general" aria-pressed="true">Přehled</button>
-          <button type="button" data-creature-page="skills" aria-pressed="false">Dovednosti</button>
-          <button type="button" data-creature-page="actions" aria-pressed="false">Akce</button>
-          <button type="button" data-creature-page="special" aria-pressed="false">Zvláštní</button>
-        </div>
-        <div class="dice-controls">
-          <button type="button" id="creature-adv" aria-pressed="false">ADV</button>
-          <button type="button" id="creature-dis" aria-pressed="false">DIS</button>
+        <div class="creature-nav" role="tablist" aria-label="Sekce statblocku">
+          <button type="button" role="tab" id="creature-tab-general" data-creature-page="general" aria-controls="creature-page-general" aria-selected="true">Přehled</button>
+          <button type="button" role="tab" id="creature-tab-actions" data-creature-page="actions" aria-controls="creature-page-actions" aria-selected="false" tabindex="-1">Akce</button>
+          <button type="button" role="tab" id="creature-tab-bonus" data-creature-page="bonus" aria-controls="creature-page-bonus" aria-selected="false" tabindex="-1">Bonus</button>
+          <button type="button" role="tab" id="creature-tab-special" data-creature-page="special" aria-controls="creature-page-special" aria-selected="false" tabindex="-1">Zvláštní</button>
         </div>
         <output id="creature-result" aria-live="polite"></output>
-        <section id="creature-page-general">
-          <dl id="creature-facts"></dl><div id="creature-stats" class="creature-abilities"></div>
+        <section id="creature-page-general" role="tabpanel" aria-labelledby="creature-tab-general">
+          <div id="creature-stats"></div><dl id="creature-facts"></dl>
           <h2>Spell sloty</h2><div id="creature-spell-slots" class="creature-slots"></div>
         </section>
-        <section id="creature-page-skills" hidden><div id="creature-skills" class="dice-controls"></div></section>
-        <section id="creature-page-actions" hidden><div id="creature-actions"></div><div id="creature-rolls" class="dice-controls"></div></section>
-        <section id="creature-page-special" hidden><div id="creature-special"></div></section>
+        <section id="creature-page-actions" role="tabpanel" aria-labelledby="creature-tab-actions" hidden><div id="creature-actions" class="creature-action-grid"></div></section>
+        <section id="creature-page-bonus" role="tabpanel" aria-labelledby="creature-tab-bonus" hidden><div id="creature-bonus" class="creature-action-grid"></div><div id="creature-rolls" class="dice-controls"></div></section>
+        <section id="creature-page-special" role="tabpanel" aria-labelledby="creature-tab-special" hidden><div id="creature-special"></div></section>
         <p><a id="creature-source" target="_blank" rel="noopener noreferrer" hidden>Otevřít na 5etools</a></p>
       </article>
       <form class="bestiary-form" id="creature-edit-form" hidden>
@@ -895,9 +910,14 @@
       </form>
       </div>
     </div>
-    <div id="creature-roll-menu" popover="auto" aria-label="Hod s výhodou nebo nevýhodou">
+    <div id="creature-roll-menu" class="creature-popup" popover="manual" role="group" aria-label="Hod s výhodou nebo nevýhodou">
       <button type="button" data-roll-mode="ADV">ADV</button>
       <button type="button" data-roll-mode="DIS">DIS</button>
+    </div>
+    <div id="creature-skills-menu" class="creature-popup" popover="manual"><strong></strong><div></div></div>
+    <div id="creature-action-details" class="creature-popup" popover="auto" aria-labelledby="creature-action-title">
+      <div class="row"><strong id="creature-action-title"></strong><button type="button" popovertarget="creature-action-details" popovertargetaction="hide" aria-label="Zavřít podrobnosti">×</button></div>
+      <div id="creature-action-description"></div>
     </div>
   </section>
 
@@ -977,7 +997,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.20</p>
+      <p class="app-version">Verze 0.12.21</p>
       </div>
     </div>
   </section>
@@ -1052,7 +1072,7 @@
 
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.16";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.16";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.21";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -1070,7 +1090,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.20";
+    const APP_VERSION = "0.12.21";
     const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
