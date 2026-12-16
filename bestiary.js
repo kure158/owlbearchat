@@ -1679,9 +1679,12 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
             }));
         lowestSlot = spellLevel;
         const upcast = Boolean(slotScaling && Number.isInteger(spellLevel) && spellLevel > 0 && spellLevel < 9);
-        slots = upcast ? slotScaling.levels ?? Array.from({ length: 10 - spellLevel }, (_, index) => spellLevel + index) : [];
+        const scalesRoll = Boolean(upcast && extraDice && scaleRoll);
+        slots = scalesRoll ? slotScaling.levels ?? Array.from({ length: 10 - spellLevel }, (_, index) => spellLevel + index) : [];
         if (!slots.includes(selectedSlot)) selectedSlot = lowestSlot;
         controls.hidden = !upcast;
+        indicator.hidden = !upcast || scalesRoll;
+        up.hidden = down.hidden = !scalesRoll;
         controls.title = slotScaling?.text ?? "";
         up.disabled = selectedSlot >= slots.at(-1);
         down.disabled = selectedSlot <= lowestSlot;
@@ -1726,6 +1729,11 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       };
       const up = button(controls, "↑", () => changeSlot(1));
       const down = button(controls, "↓", () => changeSlot(-1));
+      const indicator = document.createElement("img");
+      indicator.className = "creature-upcast-indicator";
+      indicator.src = "icons/sparkles.svg";
+      indicator.alt = "Lze seslat ve vyšším slotu";
+      controls.append(indicator);
       for (const [control, text] of [[up, "Zvýšit úroveň kouzla"], [down, "Snížit úroveň kouzla"]]) {
         control.title = text;
         control.setAttribute("aria-label", text);
