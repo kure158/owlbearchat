@@ -19,6 +19,9 @@ const SKILLS_BY_ABILITY = {
 const WINDOW_BAR_HEIGHT = 48;
 const LEVEL_FACT = "Úroveň";
 const LEGACY_LEVEL_FACT = "Úroveň postavy";
+const EDIT_CATEGORIES = [["Akce", "Akce"], ["Bonusové akce", "Bonus"], ["Zvláštní", "Zvláštní"]];
+const ACTION_SECTION_NAMES = ["Akce", "Reakce", "Vlastnosti a akce", "Sesílání kouzel",
+  "Legendární akce", "Mytické akce", "Akce doupěte"];
 const SECTIONS = [
   ["trait", "Vlastnosti"], ["action", "Akce"], ["bonus", "Bonusové akce"],
   ["reaction", "Reakce"], ["legendary", "Legendární akce"], ["mythic", "Mytické akce"],
@@ -82,8 +85,8 @@ function sameOriginal(entry, creature) {
 function saveCreature(key, creature) {
   const library = readLibrary(key);
   if (library.some((entry) => sameOriginal(entry, creature))) return undefined;
-  const saved = library.some(({ id }) => id === creature.id)
-    ? { ...creature, id: `${creature.id}:${crypto.randomUUID()}` } : creature;
+  const saved = { ...creature, sections: groupedActionSections(creature.sections) };
+  if (library.some(({ id }) => id === creature.id)) saved.id = `${creature.id}:${crypto.randomUUID()}`;
   localStorage.setItem(key, JSON.stringify([...library, saved]));
   return saved;
 }
@@ -246,13 +249,28 @@ function spellRules(spell) {
   };
 }
 
-function actionEntryMetadata({ spellLevel, attackTypes, slotScaling, characterScaling }) {
+function actionEntryMetadata({ spellLevel, attackTypes, slotScaling, characterScaling, actionKind }) {
   return {
     ...(Number.isInteger(spellLevel) ? { spellLevel } : {}),
     ...(Array.isArray(attackTypes) ? { attackTypes } : {}),
     ...(slotScaling ? { slotScaling } : {}),
-    ...(characterScaling ? { characterScaling } : {})
+    ...(characterScaling ? { characterScaling } : {}),
+    ...(typeof actionKind === "string" ? { actionKind } : {})
   };
+}
+
+function groupedActionSections(sections) {
+  const groups = new Map(EDIT_CATEGORIES.map(([title]) => [title, []]));
+  for (const { title, entries } of sections ?? []) {
+    const category = title === "Bonus" || title === "Bonusové akce" ? "Bonusové akce" :
+      ACTION_SECTION_NAMES.includes(title) ? "Akce" : "Zvláštní";
+    for (const entry of entries) {
+      if (!entry.label?.trim() && !entry.lines.some((line) => line.trim())) continue;
+      groups.get(category).push(title === category || title === "Bonus" ? entry :
+        { ...entry, actionKind: entry.actionKind ?? title, label: entry.label || title });
+    }
+  }
+  return [...groups].map(([title, entries]) => ({ title, entries })).filter(({ entries }) => entries.length);
 }
 
 function scalableDice(formula) {
@@ -365,7 +383,7 @@ export function normalizeStatblock(raw, hash) {
       ["Výbava", names(raw.gear ?? raw.equipment)],
       ["Zdroj", [raw.source, raw.page && `str. ${raw.page}`].filter(Boolean).join(", ")]
     ].filter(([, value]) => value),
-    sections, rolls
+    sections: groupedActionSections(sections), rolls
   };
 }
 
@@ -420,7 +438,7 @@ export function fromAlmanac(raw) {
       }
     }
   }
-  return statblock;
+  return { ...statblock, sections: groupedActionSections(statblock.sections) };
 }
 
 function factNumber(value) {
@@ -492,7 +510,7 @@ function displayedRoll(label) {
 function sectionAccent(title) {
   if (title === "Akce") return "stat-heading-actions";
   if (title.includes("Vlastnosti")) return "stat-heading-traits";
-  if (title.startsWith("Bonusové")) return "stat-heading-bonus";
+  if (title.startsWith("Bonus")) return "stat-heading-bonus";
   return "";
 }
 
@@ -685,7 +703,10 @@ export function readCreatureImport(raw) {
   const { id, name, facts, sections, rolls } = raw;
   const stats = Object.fromEntries(ABILITIES.filter((key) => Number.isInteger(raw.stats[key]))
     .map((key) => [key, raw.stats[key]]));
-  const creature = { id, name, stats, facts, sections, rolls };
+  const creature = { id, name, stats, facts, sections: groupedActionSections(sections), rolls };
+  if (Array.isArray(raw.profileOrder) && raw.profileOrder.every((label) => typeof label === "string")) {
+    creature.profileOrder = raw.profileOrder;
+  }
   for (const key of ["source", "hash", "almanacSlug"]) {
     if (typeof raw[key] === "string") creature[key] = raw[key];
   }
@@ -1092,8 +1113,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   let edited;
   let readDraft;
   let editSpellPicker;
-  let additionalActionRows = 0;
-  let sectionOrder = () => [];
+  let editorDraft = () => ({});
   let expandedHeight = Number(params.get("expandedHeight")) || window.innerHeight;
   let scroll = Number(params.get("scroll")) || 0;
   const report = (text) => showStatus(status, text);
@@ -1657,7 +1677,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       let currentRolls = baseRolls;
       const update = () => {
         const { spellLevel, slotScaling, characterScaling, attackTypes } = rules;
-        const spell = Number.isInteger(spellLevel) || section === "Sesílání kouzel" || Boolean(link);
+        const spell = Number.isInteger(spellLevel) || (entry.actionKind ?? section) === "Sesílání kouzel" || Boolean(link);
         const allTypes = new Set([...(attackTypes ?? []), ...actionTypes([label, ...entry.lines])]);
         if (spell) allTypes.add("spell");
         block.dataset.actionTypes = [...allTypes].join(" ");
@@ -1689,7 +1709,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         up.disabled = selectedSlot >= slots.at(-1);
         down.disabled = selectedSlot <= lowestSlot;
         meta.textContent = spellLevel === 0 ? "Cantrip · lvl. 0" : spell ?
-          `Kouzlo${Number.isInteger(selectedSlot) ? ` · lvl. ${selectedSlot}` : ""}` : section;
+          `Kouzlo${Number.isInteger(selectedSlot) ? ` · lvl. ${selectedSlot}` : ""}` : entry.actionKind ?? section;
 
         if (row.contains(rollAnchor)) closeRoll();
         row.replaceChildren();
@@ -1753,8 +1773,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
 
     for (const section of next.sections) {
       const target = section.title === "Bonusové akce" ? bonus :
-        ["Akce", "Reakce", "Vlastnosti a akce", "Sesílání kouzel", "Legendární akce", "Mytické akce", "Akce doupěte"]
-          .includes(section.title) ? actions : special;
+        ACTION_SECTION_NAMES.includes(section.title) ? actions : special;
       if (target === special) {
         const heading = document.createElement("h2");
         heading.textContent = section.title;
@@ -1837,6 +1856,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   };
 
   const closeEditor = () => {
+    closePopup(get("creature-category-menu"));
     editor.hidden = true;
     card.hidden = false;
     edit.disabled = false;
@@ -1844,10 +1864,12 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   };
   edit.addEventListener("click", () => {
     if ((!savedId && !creating) || !creature) return;
-    edited = creating ? creature : loadLibrary().find(({ id }) => id === savedId);
-    if (!edited) return report("Příšera už v bestiáři není.");
-    additionalActionRows = editorState?.additionalActionRows ?? 0;
+    const saved = creating ? creature : loadLibrary().find(({ id }) => id === savedId);
+    if (!saved) return report("Příšera už v bestiáři není.");
+    edited = editorState?.base ?? saved;
     editFields.replaceChildren();
+    closePopup(get("creature-category-menu"));
+    const draft = editorState?.draft;
     const field = (parent, label, value, multiline = false) => {
       const wrapper = document.createElement("label");
       wrapper.className = "field";
@@ -1867,127 +1889,235 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       parent.append(group);
       return group;
     };
+    const labeledButton = (parent, text, label, run) => {
+      const control = button(parent, text, run);
+      control.title = label;
+      control.setAttribute("aria-label", label);
+      return control;
+    };
+    const makeControls = (parent, move) => {
+      const controls = document.createElement("span");
+      controls.className = "creature-reorder";
+      parent.append(controls);
+      const up = labeledButton(controls, "↑", "Posunout výš", () => move(-1));
+      const down = labeledButton(controls, "↓", "Posunout níž", () => move(1));
+      return { controls, up, down };
+    };
+    const refreshOrder = (grid, rows) => {
+      rows.forEach((entry, index) => {
+        grid.append(entry.row);
+        entry.up.disabled = index === 0;
+        entry.down.disabled = index === rows.length - 1;
+      });
+    };
+    const reorder = (grid, rows, entry, direction) => {
+      const index = rows.indexOf(entry);
+      const target = index + direction;
+      if (target < 0 || target >= rows.length) return;
+      rows.splice(index, 1);
+      rows.splice(target, 0, entry);
+      const focus = document.activeElement;
+      refreshOrder(grid, rows);
+      const fallback = direction < 0 ? entry.down : entry.up;
+      (focus.disabled ? fallback : focus).focus({ preventScroll: true });
+    };
+    const gridIn = (group) => {
+      const grid = document.createElement("div");
+      grid.className = "creature-edit-grid";
+      group.append(grid);
+      return grid;
+    };
+
     const profile = fieldset("Základní údaje");
     profile.classList.add("creature-profile");
-    const name = field(profile, "Název", edited.name);
-    name.required = true;
-    name.maxLength = 100;
+    profile.firstElementChild.classList.add("creature-edit-legend");
+    const profileGrid = gridIn(profile);
     const details = new Map(edited.facts);
-    for (const label of EDITABLE_FACTS) {
-      if (!details.has(label)) details.set(label, "");
-    }
-    const facts = [...details].map(([label, value]) => [label, field(profile, label, value)]);
+    const order = edited.profileOrder ?? ["", ...details.keys(), ...EDITABLE_FACTS];
+    const defaultFields = [...new Set([...order, ...details.keys(), ""])];
+    const profileRows = [];
+    let name;
+    const appendProfile = ({ label, value, custom = false, primary = false }) => {
+      const row = document.createElement("div");
+      row.className = "creature-profile-field";
+      const top = document.createElement("div");
+      top.className = "creature-editor-row";
+      row.append(top);
+      const caption = primary ? "Název" : label;
+      const input = document.createElement("input");
+      input.value = value ?? "";
+      input.setAttribute("aria-label", caption || "Hodnota položky");
+      if (primary) {
+        name = input;
+        input.required = true;
+        input.maxLength = 100;
+      }
+      let labelInput;
+      if (custom) {
+        labelInput = document.createElement("input");
+        labelInput.placeholder = "Název položky";
+        labelInput.setAttribute("aria-label", "Název položky");
+        labelInput.value = label;
+        top.append(labelInput);
+      } else {
+        const heading = document.createElement("span");
+        heading.textContent = caption;
+        top.append(heading);
+      }
+      const entry = { row, input, label, labelInput, primary };
+      Object.assign(entry, makeControls(top, (step) => reorder(profileGrid, profileRows, entry, step)));
+      if (!primary) {
+        const remove = labeledButton(entry.controls, "−", "Odstranit " + (caption || "položku"), () => {
+          profileRows.splice(profileRows.indexOf(entry), 1);
+          row.remove();
+          refreshOrder(profileGrid, profileRows);
+          addProfile.focus({ preventScroll: true });
+        });
+        remove.className = "creature-edit-remove";
+      }
+      row.append(input);
+      profileRows.push(entry);
+      profileGrid.append(row);
+      return entry;
+    };
+    const addProfile = labeledButton(profile.firstElementChild, "+", "Přidat základní údaj", () => {
+      const entry = appendProfile({ label: "", value: "", custom: true });
+      refreshOrder(profileGrid, profileRows);
+      entry.labelInput.focus();
+    });
+    addProfile.className = "creature-edit-add";
+    const initialProfile = draft?.profile ?? defaultFields.map((label) => ({
+      label, value: label ? details.get(label) ?? "" : edited.name, primary: !label
+    }));
+    for (const entry of initialProfile) appendProfile(entry);
+    if (!name) appendProfile({ label: "", value: edited.name, primary: true });
+    refreshOrder(profileGrid, profileRows);
+
     const abilities = document.createElement("div");
     abilities.className = "creature-abilities";
     fieldset("Vlastnosti").append(abilities);
     const scores = ABILITIES.map((key) => {
-      const input = field(abilities, key.toUpperCase(), edited.stats[key]);
+      const input = field(abilities, key.toUpperCase(), draft?.scores?.[key] ?? edited.stats[key]);
       input.type = "number";
       input.min = "1";
       input.max = "30";
       return [key, input];
     });
-    const sectionList = [...edited.sections];
-    for (const title of [...SECTIONS.map(([, title]) => title), "Sesílání kouzel"]) {
-      if (!sectionList.some((section) => section.title === title)) sectionList.push({ title, entries: [] });
-    }
+    const rollGroup = fieldset("Bonusové hody");
+    const groups = EDIT_CATEGORIES.map(([title, caption]) => {
+      const group = fieldset(caption);
+      return { title, caption, group, grid: gridIn(group), entries: [] };
+    });
     const assigned = new Set();
-    const buildEntry = (group, value, withRolls) => {
+    const categoryMenu = get("creature-category-menu");
+    let categoryAnchor;
+    let categoryTimer;
+    const hideCategory = () => {
+      clearTimeout(categoryTimer);
+      closePopup(categoryMenu);
+      categoryAnchor = undefined;
+    };
+    const scheduleCategoryClose = () => {
+      clearTimeout(categoryTimer);
+      categoryTimer = setTimeout(hideCategory, 220);
+    };
+    categoryMenu.onpointerenter = () => clearTimeout(categoryTimer);
+    categoryMenu.onpointerleave = scheduleCategoryClose;
+    categoryMenu.onbeforetoggle = (event) => {
+      if (event.newState === "closed") categoryAnchor = undefined;
+    };
+    const buildEntry = (category, value) => {
       const { label, lines } = value;
       const row = document.createElement("div");
       row.className = "creature-edit-entry";
-      group.append(row);
+      const titleRow = document.createElement("div");
+      titleRow.className = "creature-editor-row";
+      row.append(titleRow);
       const entry = {
-        row,
-        name: field(row, "Název", label),
-        body: field(row, "Popis", lines.join("\n"), true),
+        row, category,
+        name: field(titleRow, "Název", label),
+        body: field(row, "Popis", typeof lines === "string" ? lines : lines.join("\n"), true),
         metadata: actionEntryMetadata(value)
       };
-      if (withRolls) {
-        const prefix = label ? label + " · " : "";
-        const linked = prefix ? edited.rolls.filter((roll) => roll.label.startsWith(prefix) && !assigned.has(roll)) : [];
-        for (const roll of linked) assigned.add(roll);
-        entry.rolls = field(row, "Hody této akce (jeden na řádek)",
-          linked.map(({ label, formula }) => formatRollLine(label.slice(prefix.length), formula)).join("\n"), true);
-        entry.rolls.placeholder = "zásah = 1d20+5\n----\nzranění = 2d6+3";
-      }
+      Object.assign(entry, makeControls(titleRow, (step) => reorder(entry.category.grid, entry.category.entries, entry, step)));
+      const showCategories = () => {
+        clearTimeout(categoryTimer);
+        if (categoryAnchor === categoryButton && categoryMenu.matches(":popover-open")) return;
+        categoryAnchor = categoryButton;
+        categoryMenu.replaceChildren();
+        for (const destination of groups.filter((group) => group !== entry.category)) {
+          button(categoryMenu, destination.caption, () => {
+            const previous = entry.category;
+            previous.entries.splice(previous.entries.indexOf(entry), 1);
+            entry.category = destination;
+            if (entry.metadata.actionKind !== "Sesílání kouzel") delete entry.metadata.actionKind;
+            destination.entries.push(entry);
+            refreshOrder(previous.grid, previous.entries);
+            refreshOrder(destination.grid, destination.entries);
+            hideCategory();
+            categoryButton.focus({ preventScroll: true });
+          });
+        }
+        openPopup(categoryMenu, categoryButton);
+      };
+      const categoryButton = labeledButton(entry.controls, "⇄", "Změnit kategorii", showCategories);
+      categoryButton.addEventListener("pointerenter", showCategories);
+      categoryButton.addEventListener("pointerleave", scheduleCategoryClose);
+      const prefix = label ? label + " · " : "";
+      const linked = prefix ? edited.rolls.filter((roll) => roll.label.startsWith(prefix) && !assigned.has(roll)) : [];
+      for (const roll of linked) assigned.add(roll);
+      const formulaText = value.rollText ?? linked.map(({ label, formula }) =>
+        formatRollLine(label.slice(prefix.length), formula)).join("\n");
+      entry.rolls = field(row, "Hody této akce (jeden na řádek)", formulaText, true);
+      entry.rolls.placeholder = "zásah = 1d20+5\n----\nzranění = 2d6+3";
+      category.entries.push(entry);
+      category.grid.append(row);
       return entry;
     };
-    const sections = sectionList.map(({ title, entries }, sectionIndex) => {
-      const group = fieldset(title);
-      const grid = document.createElement("div");
-      grid.className = "creature-edit-grid";
-      group.append(grid);
-      const withRolls = /akce|reakce/i.test(title);
-      const rows = [];
-      let nextOrder = 0;
-      const refreshOrder = () => {
-        rows.forEach((entry, index) => {
-          grid.append(entry.row);
-          entry.up.disabled = index === 0;
-          entry.down.disabled = index === rows.length - 1;
-        });
-      };
-      const createRow = (value) => {
-        const entry = buildEntry(grid, value, withRolls);
-        entry.orderId = nextOrder++;
-        const controls = document.createElement("div");
-        controls.className = "creature-reorder";
-        entry.row.prepend(controls);
-        const move = (offset) => {
-          const index = rows.indexOf(entry);
-          const target = index + offset;
-          if (target < 0 || target >= rows.length) return;
-          [rows[index], rows[target]] = [rows[target], rows[index]];
-          refreshOrder();
-        };
-        entry.up = button(controls, "↑", () => move(-1));
-        entry.down = button(controls, "↓", () => move(1));
-        entry.up.title = "Posunout výš";
-        entry.down.title = "Posunout níž";
-        entry.up.setAttribute("aria-label", entry.up.title);
-        entry.down.setAttribute("aria-label", entry.down.title);
-        rows.push(entry);
-        return entry;
-      };
-      for (const entry of (entries.length ? entries : [{ lines: [] }])) createRow(entry);
-      if (title === "Akce") {
-        if (entries.length) createRow({ lines: [] });
-        for (let index = 0; index < additionalActionRows; index++) createRow({ lines: [] });
-        button(group, "Přidat další akci", () => {
-          additionalActionRows++;
-          const entry = createRow({ lines: [] });
-          refreshOrder();
-          entry.name.focus();
-        });
-      }
-      const order = editorState?.sectionOrder?.[sectionIndex];
-      if (Array.isArray(order) && order.length === rows.length &&
-        rows.every(({ orderId }) => order.includes(orderId))) {
-        rows.sort((a, b) => order.indexOf(a.orderId) - order.indexOf(b.orderId));
-      }
-      refreshOrder();
-      return { title, entries: rows };
-    });
-    sectionOrder = () => sections.map(({ entries }) => entries.map(({ orderId }) => orderId));
-    const spellsAndRolls = document.createElement("div");
-    spellsAndRolls.className = "creature-edit-grid";
-    editFields.append(spellsAndRolls);
-    editSpellPicker = setupSpellPicker(fieldset("Kouzla z 5etools", spellsAndRolls), { initial: editorState?.spells });
-    const rolls = field(fieldset("Bonusové hody", spellsAndRolls), "Hody mimo akce (např. STR, test = 1d20-1)",
-      edited.rolls.filter((roll) => !assigned.has(roll))
+    const storedSections = draft?.sections ?? groupedActionSections(edited.sections);
+    for (const category of groups) {
+      const entries = storedSections.find(({ title }) => title === category.title)?.entries ?? [];
+      for (const entry of entries) buildEntry(category, entry);
+      if (!draft && category.title === "Akce" && !entries.length) buildEntry(category, { lines: [] });
+      refreshOrder(category.grid, category.entries);
+      button(category.group, category.title === "Akce" ? "Přidat další akci" : "Přidat položku", () => {
+        const entry = buildEntry(category, { lines: [] });
+        refreshOrder(category.grid, category.entries);
+        entry.name.focus();
+      });
+    }
+    const picker = document.createElement("details");
+    const pickerTitle = document.createElement("summary");
+    pickerTitle.textContent = "Kouzla z 5etools";
+    picker.append(pickerTitle);
+    groups[0].group.append(picker);
+    picker.open = draft?.pickerOpen ?? true;
+    editSpellPicker = setupSpellPicker(picker, { initial: editorState?.spells });
+    const rolls = field(rollGroup, "Hody mimo akce (např. STR, test = 1d20-1)",
+      draft?.bonusRolls ?? edited.rolls.filter((roll) => !assigned.has(roll))
         .map(({ label, formula }) => formatRollLine(label, formula)).join("\n"), true);
+    editorDraft = () => ({
+      profile: profileRows.map(({ label, labelInput, input, primary }) =>
+        ({ label: labelInput?.value ?? label, value: input.value, primary, custom: Boolean(labelInput) })),
+      scores: Object.fromEntries(scores.map(([key, input]) => [key, input.value])),
+      sections: groups.map(({ title, entries }) => ({
+        title, entries: entries.map(({ name, body, rolls, metadata }) =>
+          ({ label: name.value, lines: body.value, rollText: rolls.value, ...metadata }))
+      })),
+      bonusRolls: rolls.value,
+      pickerOpen: picker.open
+    });
     readDraft = () => {
       const title = name.value.trim();
       if (!title) throw new Error("Zadej název příšery.");
       const stats = Object.fromEntries(scores.map(([key, input]) => [key, input.value ? input.valueAsNumber : undefined]));
-      const actions = sections.map(({ title, entries }) => ({
+      const actions = groups.map(({ title, entries }) => ({
         title, entries: entries.map(({ name, body, metadata }) => ({
           label: name.value.trim() || undefined, lines: body.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
           ...metadata
         })).filter(({ label, lines }) => label || lines.length)
       })).filter(({ entries }) => entries.length);
-      const actionRollsDraft = sections.flatMap(({ entries }) => entries.flatMap(({ name, rolls }) => {
+      const actionRollsDraft = groups.flatMap(({ entries }) => entries.flatMap(({ name, rolls }) => {
         if (!rolls?.value.trim()) return [];
         const label = name.value.trim();
         if (!label) throw new Error("Akce s hody musí mít název.");
@@ -2021,13 +2151,33 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       if (!updatedRolls.some(({ formula }) => !formula) && updatedRolls.every((roll) => Number.isFinite(rank(roll)))) {
         updatedRolls.sort((a, b) => rank(a) - rank(b));
       }
-      const currentFacts = new Map(facts.map(([label, input]) => [label, input.value.trim()]).filter(([, value]) => value));
+      const profileOrder = [];
+      const currentFacts = new Map();
+      const labels = new Set([normalize("Název")]);
+      for (const { primary, label, labelInput, input } of profileRows) {
+        if (primary) {
+          profileOrder.push("");
+          continue;
+        }
+        let heading = (labelInput?.value ?? label).trim();
+        if (heading === LEGACY_LEVEL_FACT) heading = LEVEL_FACT;
+        const key = normalize(heading);
+        const value = input.value.trim();
+        if (!key && !value) continue;
+        if (!key) throw new Error("Zadej název základního údaje.");
+        if (labels.has(key)) throw new Error(`Položka „${heading}“ je v základních údajích vícekrát.`);
+        labels.add(key);
+        profileOrder.push(heading);
+        if (value) currentFacts.set(heading, value);
+      }
       const changed = new Map(["Dovednosti", "Záchrany"].filter((label) =>
         currentFacts.get(label) !== details.get(label)).map((label) => [label, currentFacts.get(label)]));
       const initiative = currentFacts.get("Bonus iniciativy");
       return { ...edited, name: title, stats, sections: actions, rolls: updateModifierRolls(updatedRolls, changed),
-        initiativeBonus: initiative && /^[+-]?\d+$/.test(initiative) ? Number(initiative) : edited.initiativeBonus,
-        facts: [...currentFacts] };
+        initiativeBonus: initiative && /^[+-]?\d+$/.test(initiative) ? Number(initiative)
+          : details.has("Bonus iniciativy") ? undefined : edited.initiativeBonus,
+        facts: [...currentFacts],
+        ...(edited.profileOrder || profileOrder.join("\n") !== defaultFields.join("\n") ? { profileOrder } : {}) };
     };
     card.hidden = true;
     editor.hidden = false;
@@ -2044,14 +2194,10 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     report("");
   });
   const snapshotEditor = () => ({
-    base: edited, spells: editSpellPicker.values(), additionalActionRows, sectionOrder: sectionOrder(),
-    values: [...editFields.querySelectorAll("input,textarea")].map((input) => input.value)
+    base: edited, spells: editSpellPicker.values(), draft: editorDraft()
   });
   const restoreEditor = () => {
     edit.click();
-    [...editFields.querySelectorAll("input,textarea")].forEach((input, index) => {
-      if (typeof editorState?.values?.[index] === "string") input.value = editorState.values[index];
-    });
     if (!detached) editorState = undefined;
   };
   const editorWindowButton = get("creature-edit-window");

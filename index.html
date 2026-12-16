@@ -119,19 +119,25 @@
     #creature-edit-form fieldset { display: grid; gap: 7px; padding: 8px; }
     #creature-edit-fields { gap: 12px; }
     .creature-edit-entry { display: grid; gap: 5px; background: var(--surface-2); border-radius: 6px; padding: 7px; }
-    #creature-edit-form .creature-profile { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .creature-profile label, .creature-edit-entry { min-width: 0; }
-    .creature-edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; align-items: start; }
-    .creature-reorder { display: flex; justify-content: flex-end; gap: 3px; }
-    .creature-reorder button { padding: 2px 6px; }
+    .creature-profile label, .creature-edit-entry, .creature-profile-field { min-width: 0; }
+    .creature-edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(min(190px, calc((100% - 7px) / 2)), calc((100% - 35px) / 6)), 1fr)); gap: 7px; align-items: start; }
+    .creature-editor-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+    .creature-editor-row > :first-child { flex: 1; min-width: 0; }
+    .creature-reorder { display: flex; align-items: center; gap: 2px; flex: none; }
+    .creature-reorder button, .creature-edit-legend button { padding: 1px 3px; }
+    .creature-profile-field { display: grid; gap: 3px; }
+    .creature-profile-field .creature-editor-row { min-height: 23px; }
+    .creature-edit-legend button { margin-left: 6px; }
+    .creature-edit-add { color: #84d9a1; }
+    .creature-edit-remove { color: var(--danger); }
+    #creature-category-menu button { display: block; width: 100%; text-align: left; }
     .creature-description summary { color: var(--muted); cursor: pointer; }
     .creature-description { margin-bottom: 1.35em; }
     .creature-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
     .creature-slots fieldset { margin: 0; padding: 3px 4px; min-width: 0; border: 1px solid var(--border); border-radius: 5px; }
     .creature-slots input { margin: 2px 1px; accent-color: var(--accent); }
     @media (max-width: 300px) {
-      #creature-edit-form .creature-profile, .creature-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .creature-edit-grid { grid-template-columns: minmax(0, 1fr); }
+      .creature-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .stat-heading-actions { color: #ffc386; }
     .stat-heading-traits { color: #98ded3; }
@@ -199,7 +205,7 @@
     .creature-level-controls { display: flex; flex: none; position: relative; z-index: 1; }
     .creature-level-controls[hidden] { display: none; }
     .creature-level-controls button { padding: 0 2px; line-height: 1.15; }
-    .creature-upcast-indicator { width: 14px; height: 14px; filter: var(--accent-icon); }
+    .creature-upcast-indicator { width: 14px; height: 14px; filter: invert(1); }
     .creature-action-meta { margin: 0 0 2px; color: var(--muted); font-size: 0.7rem; }
     .creature-action-open { display: block; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; overflow-wrap: anywhere; }
     .creature-action-open:hover { background: transparent; }
@@ -938,6 +944,7 @@
       <button type="button" data-roll-mode="DIS">DIS</button>
     </div>
     <div id="creature-skills-menu" class="creature-popup" popover="manual"><strong></strong><div></div></div>
+    <div id="creature-category-menu" class="creature-popup" popover="auto" aria-label="Změnit kategorii"></div>
     <div id="creature-filter-menu" class="creature-popup" popover="manual" aria-label="Filtr akcí">
       <button type="button" data-filter="melee">Melee</button>
       <button type="button" data-filter="ranged">Ranged</button>
@@ -1026,7 +1033,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.27</p>
+      <p class="app-version">Verze 0.12.28</p>
       </div>
     </div>
   </section>
@@ -1101,7 +1108,7 @@
 
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.22";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.27";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.28";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
@@ -1119,7 +1126,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.27";
+    const APP_VERSION = "0.12.28";
     const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
