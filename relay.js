@@ -12,6 +12,7 @@ const javascript = "text/javascript; charset=utf-8";
 const pages = new Map([
   ["/", ["index.html", html]],
   ["/spell.html", ["spell.html", html]],
+  ["/spell-catalog.js", ["spell-catalog.js", javascript]],
   ["/roll.html", ["roll.html", html]],
   ["/dice.js", ["dice.js", javascript]],
   ["/floating-drag.js", ["floating-drag.js", javascript]],

@@ -1,4 +1,5 @@
 import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js";
+import { loadSpell, searchSpells } from "./spell-catalog.js?v=0.12.23";
 
 const DATA_ROOT = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/";
 const BESTIARY_URL = "https://5e.tools/bestiary.html";
@@ -15,6 +16,8 @@ const SKILLS_BY_ABILITY = {
     ["Vystupování", "Performance", "Umění"], ["Přesvědčování", "Persuasion", "Přesvědčivost"]]
 };
 const WINDOW_BAR_HEIGHT = 48;
+const LEVEL_FACT = "Úroveň";
+const LEGACY_LEVEL_FACT = "Úroveň postavy";
 const SECTIONS = [
   ["trait", "Vlastnosti"], ["action", "Akce"], ["bonus", "Bonusové akce"],
   ["reaction", "Reakce"], ["legendary", "Legendární akce"], ["mythic", "Mytické akce"],
@@ -23,7 +26,7 @@ const SECTIONS = [
 const EDITABLE_FACTS = [
   "AC", "HP", "Aktuální HP", "Rychlost", "Velikost", "Typ", "Přesvědčení", "CR",
   "Záchrany", "Dovednosti", "Zranitelnosti", "Odolnosti", "Imunity", "Imunity vůči stavům",
-  "Smysly", "Jazyky", "Bonus zdatnosti", "Bonus iniciativy", "Výbava", "Zdroj", "Úroveň postavy"
+  "Smysly", "Jazyky", "Bonus zdatnosti", "Bonus iniciativy", "Výbava", "Zdroj", LEVEL_FACT
 ];
 const CREATE_FACTS = EDITABLE_FACTS.filter((label) => !["AC", "HP", "Rychlost"].includes(label));
 const get = (id) => document.getElementById(id);
@@ -49,10 +52,22 @@ function showStatus(node, text) {
   node.hidden = !text;
 }
 
+function withCanonicalLevel(creature) {
+  const first = creature?.facts?.findIndex(([label]) => label === LEVEL_FACT || label === LEGACY_LEVEL_FACT);
+  if (first === undefined || first < 0 || !creature.facts.some(([label]) => label === LEGACY_LEVEL_FACT)) return creature;
+  const existing = creature.facts.find(([label, value]) => label === LEVEL_FACT && value.trim());
+  const legacy = creature.facts.find(([label, value]) => label === LEGACY_LEVEL_FACT && value.trim());
+  const facts = creature.facts.flatMap(([label, value], index) => {
+    if (index === first) return [[LEVEL_FACT, existing?.[1] ?? legacy?.[1] ?? ""]];
+    return label === LEVEL_FACT || label === LEGACY_LEVEL_FACT ? [] : [[label, value]];
+  });
+  return { ...creature, facts };
+}
+
 function readLibrary(key) {
   try {
     const data = JSON.parse(localStorage.getItem(key));
-    return Array.isArray(data) ? data : [];
+    return Array.isArray(data) ? data.map(withCanonicalLevel) : [];
   } catch {
     return [];
   }
@@ -309,7 +324,7 @@ export function normalizeStatblock(raw, hash) {
       ["Smysly", [names(raw.senses), raw.passive != null ? `pasivní Vnímání ${raw.passive}` : ""].filter(Boolean).join(", ")],
       ["Jazyky", names(raw.languages)], ["CR", names(raw.cr?.cr ?? raw.cr)],
       ["Bonus zdatnosti", names(raw.pb)], ["Bonus iniciativy", names(raw.initiative?.bonus ?? raw.initiative)],
-      ["Úroveň postavy", names(raw.level)],
+      [LEVEL_FACT, names(raw.level)],
       ["Výbava", names(raw.gear ?? raw.equipment)],
       ["Zdroj", [raw.source, raw.page && `str. ${raw.page}`].filter(Boolean).join(", ")]
     ].filter(([, value]) => value),
@@ -546,7 +561,6 @@ function setupSpellPicker(parent, { addId, initial = [] } = {}) {
     matches.title = selectedName.textContent;
   };
   matches.addEventListener("change", updateSelectedName);
-  const editions = { XPHB: "PHB 2024", PHB: "PHB 2014" };
   const status = document.createElement("p");
   status.setAttribute("role", "status");
   const list = document.createElement("ul");
@@ -563,29 +577,37 @@ function setupSpellPicker(parent, { addId, initial = [] } = {}) {
   let candidates = [];
   let request = 0;
   const search = async () => {
-    const target = normalize(query.value);
-    if (!target) return;
     const current = ++request;
-    status.textContent = "Hledám kouzlo…";
-    try {
-      const { x, m } = await fetchData("search/index.json");
-      const sources = Object.fromEntries(Object.entries(m.s).map(([name, index]) => [index, name]));
-      if (current !== request) return;
-      candidates = x.filter((entry) => entry.c === 2 && normalize(entry.n).includes(target) && sources[entry.s])
-        .sort((a, b) => Number(normalize(b.n) === target) - Number(normalize(a.n) === target)).slice(0, 40);
+    if (!normalize(query.value)) {
+      candidates = [];
       matches.replaceChildren();
-      for (const entry of candidates) {
+      updateSelectedName();
+      add.disabled = true;
+      status.textContent = "";
+      return;
+    }
+    status.textContent = "Hledám kouzlo…";
+    add.disabled = true;
+    try {
+      const results = await searchSpells(query.value);
+      if (current !== request) return;
+      candidates = results.slice(0, 40);
+      matches.replaceChildren();
+      for (const { spell, hash, sourceLabel } of candidates) {
         const option = document.createElement("option");
-        const source = sources[entry.s];
-        option.textContent = `${entry.n} · ${editions[source] ?? source}`;
-        option.value = sources[entry.s];
+        option.textContent = `${spell.name} · ${sourceLabel}`;
+        option.value = hash;
         matches.append(option);
       }
       updateSelectedName();
       add.disabled = !candidates.length;
       status.textContent = candidates.length ? "" : "Kouzlo nebylo nalezeno.";
     } catch (error) {
-      if (current === request) status.textContent = "Katalog kouzel se nepodařilo načíst.";
+      if (current !== request) return;
+      candidates = [];
+      matches.replaceChildren();
+      updateSelectedName();
+      status.textContent = "Katalog kouzel se nepodařilo načíst.";
     }
   };
   button(parent, "Hledat kouzlo", search);
@@ -593,40 +615,21 @@ function setupSpellPicker(parent, { addId, initial = [] } = {}) {
     if (event.key === "Enter") { event.preventDefault(); search(); }
   });
   parent.append(matches, selectedName);
-  const add = button(parent, "Přidat kouzlo do akcí", async () => {
+  const add = button(parent, "Přidat kouzlo do akcí", () => {
     const entry = candidates[matches.selectedIndex];
-    if (!entry || selected.has(entry.u)) return;
-    const source = matches.value;
-    add.disabled = true;
-    try {
-      const spell = await loadIndexedSpell(source, entry.u, entry.n);
-      const baseLines = entryLines(spell.entries);
-      selected.set(entry.u, { hash: entry.u, name: spell.name, level: spell.level, rules: spellRules(spell), baseLines, lines: [...baseLines,
-        ...entryLines(spell.entriesHigherLevel), `https://5e.tools/spells.html#${entry.u}`] });
-      status.textContent = "";
-      render();
-    } catch {
-      status.textContent = "Kouzlo se nepodařilo přidat.";
-    } finally { add.disabled = !candidates.length; }
+    if (!entry || selected.has(entry.hash)) return;
+    const { spell, hash } = entry;
+    const baseLines = entryLines(spell.entries);
+    selected.set(hash, { hash, name: spell.name, level: spell.level, rules: spellRules(spell), baseLines,
+      lines: [...baseLines, ...entryLines(spell.entriesHigherLevel), `https://5e.tools/spells.html#${hash}`] });
+    status.textContent = "";
+    render();
   });
   if (addId) add.id = addId;
   add.disabled = true;
   parent.append(status, list);
   render();
   return { values: () => [...selected.values()], reset() { selected.clear(); render(); } };
-}
-
-async function loadIndexedSpell(source, hash, name) {
-  const index = await fetchData("data/spells/index.json");
-  const key = Object.keys(index).find((candidate) => candidate.toLowerCase() === source.toLowerCase());
-  const file = index[key];
-  if (!/^spells-[\w-]+\.json$/i.test(file ?? "")) throw new Error("Zdroj kouzla chybí.");
-  const { spell: spells } = await fetchData(`data/spells/${file}`);
-  const canonical = normalize(decodeURIComponent(hash.slice(0, hash.lastIndexOf("_"))));
-  const spell = spells.find((entry) => normalize(entry.name) === canonical) ??
-    spells.find((entry) => normalize(entry.name) === normalize(name));
-  if (!spell) throw new Error("Kouzlo nebylo nalezeno.");
-  return spell;
 }
 
 export function readCreatureImport(raw) {
@@ -651,7 +654,7 @@ export function readCreatureImport(raw) {
   }
   if (raw.customized === true) creature.customized = true;
   if (Number.isFinite(raw.initiativeBonus)) creature.initiativeBonus = raw.initiativeBonus;
-  return creature;
+  return withCanonicalLevel(creature);
 }
 
 export function initBestiary(OBR, openWindow, { mobile = false } = {}) {
@@ -1407,9 +1410,9 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   });
   levelInput.addEventListener("change", () => {
     if (!creature || !levelInput.validity.valid) return;
-    const facts = creature.facts.filter(([label]) => label !== "Úroveň postavy");
+    const facts = creature.facts.filter(([label]) => label !== LEVEL_FACT);
     const level = characterLevel(levelInput.value);
-    if (level !== undefined) facts.push(["Úroveň postavy", String(level)]);
+    if (level !== undefined) facts.push([LEVEL_FACT, String(level)]);
     const updated = { ...creature, facts };
     try {
       if (savedId && !detached) saveEditedCreature(key, creature, updated);
@@ -1419,12 +1422,13 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     }
   });
 
-  const render = (next) => {
+  const render = (record) => {
+    const next = withCanonicalLevel(record);
     creature = next;
     renderSpellSlots(next.id);
     title.textContent = next.name;
     const values = Object.fromEntries(next.facts);
-    const level = characterLevel(values["Úroveň postavy"]);
+    const level = characterLevel(values[LEVEL_FACT]);
     levelInput.value = level ?? "";
     get("creature-subtitle").textContent = [creatureSubtitle(values), level && `LVL ${level}`].filter(Boolean).join(" · ");
     try { filters = JSON.parse(localStorage.getItem(filterKey())) ?? {}; } catch { filters = {}; }
@@ -1440,7 +1444,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     const knownSkills = new Set(Object.values(SKILLS_BY_ABILITY).flat(2).map(normalize));
     facts.replaceChildren();
     for (const [label, original] of next.facts) {
-      if (["Typ", "Velikost", "Přesvědčení", "Úroveň postavy"].includes(label)) continue;
+      if (["Typ", "Velikost", "Přesvědčení", LEVEL_FACT].includes(label)) continue;
       const value = label === "Dovednosti" ? original.split(/[,;]/).map((part) => part.trim())
         .filter((part) => !knownSkills.has(normalize(part.replace(/\s+[+-]?\d+$/, "")))).join(", ") : original;
       if (!value) continue;
@@ -1451,6 +1455,14 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       detail.textContent = value;
       facts.append(term, detail);
     }
+    const levelTerm = document.createElement("dt");
+    const levelLabel = document.createElement("label");
+    levelLabel.htmlFor = levelInput.id;
+    levelLabel.textContent = LEVEL_FACT;
+    levelTerm.append(levelLabel);
+    const levelDetail = document.createElement("dd");
+    levelDetail.append(levelInput);
+    facts.append(levelTerm, levelDetail);
     const stats = get("creature-stats");
     const actions = get("creature-actions");
     const bonus = get("creature-bonus");
@@ -1675,7 +1687,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       update();
       if (!link || (entry.characterScaling || entry.slotScaling) && Number.isInteger(entry.spellLevel)) return;
       const hash = link.slice(link.indexOf("#") + 1);
-      loadIndexedSpell(hash.split("_").at(-1), hash, label).then((record) => {
+      loadSpell(hash.split("_").at(-1), hash, label).then((record) => {
         if (!block.isConnected) return;
         const standard = spellRules(record);
         rules = { ...standard, ...rules };

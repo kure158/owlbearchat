@@ -80,7 +80,7 @@
   </div>
   <script type="module">
     import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.17";
-    const dataUrl = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/spells/";
+    import { searchSpells } from "./spell-catalog.js?v=0.12.23";
     const params = new URLSearchParams(location.search);
     const mobile = params.get("mobile") === "1" && window.parent !== window;
     const OBR = mobile ? window.parent.screenChatMobile : (await import("./vendor/owlbear-sdk.mjs")).default;
@@ -96,8 +96,6 @@
       A: "Abjuration", C: "Conjuration", D: "Divination", E: "Enchantment",
       I: "Illusion", N: "Necromancy", T: "Transmutation", V: "Evocation"
     };
-    const editions = { XPHB: "PHB 2024", PHB: "PHB 2014" };
-    const normalize = (value) => value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
     const plainText = (value) => value.replace(/\{@(\w+) ([^{}]*)\}/g, (_, tag, content) => {
       const [text, second, display] = content.split("|");
       if (tag === "dice" || tag === "damage" || tag === "scaledice" || tag === "scaledamage") {
@@ -198,12 +196,6 @@
       });
     });
 
-    async function readJson(file) {
-      const response = await fetch(dataUrl + file, { signal: AbortSignal.timeout(10000) });
-      if (!response.ok) throw new Error(`5etools: HTTP ${response.status}`);
-      return response.json();
-    }
-
     function appendText(parent, tag, content) {
       const node = document.createElement(tag);
       node.textContent = plainText(content);
@@ -243,7 +235,7 @@
       }
     }
 
-    function renderSpell(spell) {
+    function renderSpell(spell, sourceLabel) {
       const castingTime = (spell.time ?? []).map(({ number, unit, condition }) =>
         `${number} ${unit}${number > 1 ? "s" : ""}${condition ? ` (${condition})` : ""}`).join(" / ");
       const distance = spell.range?.distance;
@@ -269,7 +261,7 @@
         ["Komponenty", ["v", "s", "m"].filter((key) => components[key]).map((key) =>
           key === "m" && material ? `M (${material})` : key.toUpperCase()).join(", ")],
         ["Trvání", duration],
-        ["Zdroj", editions[spell.source] ?? spell.source]
+        ["Zdroj", sourceLabel]
       ]) {
         if (!value) continue;
         appendText(facts, "dt", label);
@@ -283,37 +275,30 @@
     }
 
     async function search() {
-      const target = normalize(query);
-      if (!target) {
+      if (!query.trim()) {
         status.textContent = "Zadej název kouzla, například /s firebolt.";
         return;
       }
-      const index = await readJson("index.json");
-      const files = Object.values(index).filter((file) => /^spells-[\w-]+\.json$/.test(file));
-      const sources = await Promise.all(files.map(readJson));
-      const spells = sources.flatMap(({ spell }) => spell ?? []);
-      const exact = spells.filter((spell) => [spell.name, ...(spell.alias ?? [])]
-        .some((name) => normalize(name) === target));
-      const results = exact.length ? exact : spells.filter((spell) => normalize(spell.name).includes(target));
+      const results = await searchSpells(query);
       if (!results.length) {
         status.textContent = `Kouzlo „${query}“ jsem v 5etools nenašel.`;
         return;
       }
-      const editionOrder = (spell) => ({ XPHB: 0, PHB: 1 })[spell.source] ?? 2;
-      results.sort((a, b) => a.name.localeCompare(b.name) || editionOrder(a) - editionOrder(b));
-      results.forEach((spell, index) => {
-        const option = appendText(matches, "option", `${spell.name} · ${editions[spell.source] ?? spell.source}`);
-        option.value = String(index);
+      results.forEach(({ spell, hash, sourceLabel }) => {
+        const option = appendText(matches, "option", `${spell.name} · ${sourceLabel}`);
+        option.value = hash;
       });
       document.getElementById("variants").hidden = results.length === 1;
       const renderMatch = () => {
         const label = matches.selectedOptions[0]?.textContent ?? "";
         document.getElementById("full-match").textContent = label;
         matches.title = label;
-        renderSpell(results[matches.selectedIndex]);
+        const { spell, sourceLabel } = results[matches.selectedIndex];
+        renderSpell(spell, sourceLabel);
       };
       matches.addEventListener("change", renderMatch);
-      matches.value = params.get("match") ?? "0";
+      const match = params.get("match");
+      matches.value = match && /^\d+$/.test(match) ? results[Number(match)]?.hash ?? "" : match ?? "";
       if (matches.selectedIndex < 0) matches.selectedIndex = 0;
       renderMatch();
       status.hidden = true;
