@@ -32,6 +32,7 @@
     }
     .pixel-die.d20 { clip-path: polygon(50% 0, 63% 10%, 78% 10%, 78% 20%, 92% 20%, 92% 37%, 100% 37%, 100% 65%, 86% 65%, 86% 78%, 70% 78%, 70% 90%, 50% 100%, 30% 90%, 30% 78%, 14% 78%, 14% 65%, 0 65%, 0 37%, 8% 37%, 8% 20%, 22% 20%, 22% 10%, 37% 10%); }
     .pixel-die.kept { background: #78511b; box-shadow: inset 0 7px #cea65a, inset 0 -7px #4e3315, inset 5px 0 #a27830, inset -5px 0 #674616; }
+    .pixel-die.dice-final-face { width: auto; min-width: 48px; padding-inline: 12px; clip-path: none; border-radius: 7px; }
     .pixel-die.discarded { opacity: 0.62; }
     .pixel-die.rolling { animation: pixel-roll 500ms steps(9, end); }
     .pixel-die.rolling:nth-child(2) { animation-direction: reverse; }
@@ -51,7 +52,7 @@
   </aside>
   <script type="module">
     import OBR from "./vendor/owlbear-sdk.mjs";
-    import { initDiceWindow } from "./dice.js";
+    import { initDiceWindow } from "./dice.js?v=0.12.22";
 
     const params = new URLSearchParams(location.search);
     document.body.dataset.position = params.get("position") || "bottom-right";

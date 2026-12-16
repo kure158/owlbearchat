@@ -82,7 +82,7 @@ function animationForRoll({ groups, mode }) {
   return { values, keptIndex, sides };
 }
 
-async function animateDice(container, { values, keptIndex, sides }) {
+async function animateDice(container, { values, keptIndex, sides }, total) {
   const dice = values.map(() => {
     const face = document.createElement("span");
     face.className = sides === 20 ? "pixel-die d20" : "pixel-die";
@@ -101,12 +101,20 @@ async function animateDice(container, { values, keptIndex, sides }) {
     await wait(ROLL_ANIMATION_MS);
     clearInterval(cycle);
   }
-  dice.forEach((face, index) => {
-    face.classList.remove("rolling");
-    face.classList.toggle("kept", index === keptIndex);
-    face.classList.toggle("discarded", keptIndex >= 0 && index !== keptIndex);
-    face.textContent = values[index];
-  });
+  const totalFace = document.createElement("span");
+  totalFace.className = "pixel-die kept dice-final-face";
+  totalFace.textContent = total;
+  if (dice.length === 2) {
+    dice.forEach((face, index) => {
+      face.classList.remove("rolling");
+      face.classList.toggle("kept", index === keptIndex);
+      face.classList.toggle("discarded", index !== keptIndex);
+      face.textContent = values[index];
+    });
+    container.append(totalFace);
+  } else {
+    container.replaceChildren(totalFace);
+  }
 }
 
 function renderResult(node, { label, detail, total }) {
@@ -604,7 +612,7 @@ export function initDiceWindow(OBR, mode, params, notifyReady = false, bindDrag)
       const heading = `${params.get("sender")} · ${params.get("label")}`;
       result.textContent = heading;
       toast.hidden = false;
-      toastReveal = animateDice(get("dice-animation"), readToastAnimation(params))
+      toastReveal = animateDice(get("dice-animation"), readToastAnimation(params), params.get("total"))
         .then(() => { result.textContent = `${heading}: ${params.get("total")}`; });
     }
     if (notifyReady) {
