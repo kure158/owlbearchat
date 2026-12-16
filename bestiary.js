@@ -197,6 +197,29 @@ function actionTypes(lines) {
   return types;
 }
 
+const isHigherSlotLine = (line) => /(?:at higher levels|using a higher.level spell slot|(?:spell )?slot levels? above|(?:spell )?slot of \d+(?:st|nd|rd|th)? level or higher)/i.test(plain(line));
+
+function higherSlotRules(lines, level) {
+  if (!Number.isInteger(level) || level < 1 || level >= 9 || !lines.length) return undefined;
+  const text = lines.map(plain).join(" ");
+  const tagged = lines.join(" ").match(/\{@scale(?:dice|damage)\s+([^|{}]+)\|([\d,\s–-]+)\|([^|{}]+)(?:\|[^{}]*)?\}/i);
+  const perSlot = text.match(/\bby\s+(?:an additional\s+)?(\d*d\d+)(?:\s+\w+){0,3}\s+for (?:each|every) (?:spell )?slot level above\s+(\d+)/i);
+  const rules = { above: level, text };
+  if (tagged) {
+    const levels = [...new Set(tagged[2].split(",").flatMap((part) => {
+      const range = part.trim().match(/^([1-9])(?:\s*[-–]\s*([1-9]))?$/);
+      if (!range) return [];
+      const first = Number(range[1]);
+      const last = Number(range[2] ?? range[1]);
+      return Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => first + index);
+    }))].sort((a, b) => a - b);
+    if (levels.length > 1 && levels[0] === level) {
+      return { ...rules, base: tagged[1].trim(), dice: tagged[3].trim(), levels };
+    }
+  }
+  return perSlot ? { ...rules, dice: perSlot[1], above: Number(perSlot[2]) } : rules;
+}
+
 function spellRules(spell) {
   const baseLines = entryLines(spell.entries);
   const higherLines = entryLines(spell.entriesHigherLevel);
@@ -211,15 +234,14 @@ function spellRules(spell) {
       characters[1] = baseLines.map(plain).join(" ").match(/\b\d*d\d+\b/i)?.[0];
     }
   }
-  const perSlot = higherLines.map(plain).join(" ")
-    .match(/\bincreases? by\s+(\d*d\d+)(?:\s+\w+){0,3}\s+for (?:each|every) (?:spell )?slot level above\s+(\d+)/i);
+  const slotScaling = higherSlotRules(higherLines.length ? higherLines : baseLines.filter(isHigherSlotLine), spell.level);
   const attackTypes = actionTypes(baseLines);
   if (spell.spellAttack?.includes("M") && !attackTypes.includes("melee")) attackTypes.push("melee");
   if (spell.spellAttack?.includes("R") && !attackTypes.includes("ranged")) attackTypes.push("ranged");
   return {
     spellLevel: spell.level,
     attackTypes,
-    ...(perSlot ? { slotScaling: { dice: perSlot[1], above: Number(perSlot[2]) } } : {}),
+    ...(slotScaling ? { slotScaling } : {}),
     ...(characters[1] ? { characterScaling: characters } : {})
   };
 }
@@ -242,6 +264,14 @@ function scalableDice(formula) {
 
 function diceFormula(sides, count, bonus) {
   return `${count}d${sides}${bonus ? signed(bonus) : ""}`;
+}
+
+function addSlotDice(formula, increment, times) {
+  if (!times) return formula;
+  const { dice, bonus } = parseDiceFormula(formula);
+  for (const [sides, count] of increment.dice) dice.set(sides, (dice.get(sides) ?? 0) + count * times);
+  const modifier = bonus + increment.bonus * times;
+  return [...dice].map(([sides, count]) => diceFormula(sides, count, 0)).join("+") + (modifier ? signed(modifier) : "");
 }
 
 function names(value) {
@@ -1620,8 +1650,9 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       heading.after(controls);
       let selectedSlot;
       let lowestSlot;
+      let slots = [];
       let rules = Number.isInteger(entry.spellLevel)
-        ? { ...spellRules({ level: entry.spellLevel, entries: entry.lines, entriesHigherLevel: entry.lines }), ...actionEntryMetadata(entry) }
+        ? { ...spellRules({ level: entry.spellLevel, entries: entry.lines }), ...actionEntryMetadata(entry) }
         : actionEntryMetadata(entry);
       let currentRolls = baseRolls;
       const update = () => {
@@ -1636,15 +1667,23 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
           [Number(threshold), scalableDice(formula)]).filter(([threshold, dice]) => Number.isInteger(threshold) && dice)
           .sort(([a], [b]) => a - b);
         const tierDice = tiers[0]?.[1];
-        const extraDice = slotScaling ? scalableDice(slotScaling.dice) : null;
-        const sides = (tierDice ?? extraDice)?.dice.keys().next().value;
-        const scaleRoll = sides === undefined ? undefined : currentRolls.find((roll) =>
-          scalableDice(roll.formula)?.dice.has(sides));
+        let extraDice;
+        try { if (slotScaling?.dice) extraDice = parseDiceFormula(slotScaling.dice); } catch { /* Leave the rule as text. */ }
+        const sides = tierDice?.dice.keys().next().value;
+        const scaleRoll = tierDice ? currentRolls.find((roll) => scalableDice(roll.formula)?.dice.has(sides)) :
+          extraDice && (currentRolls.find((roll) =>
+            slotScaling.base?.split(";").some((base) => base.replace(/\s/g, "") === roll.formula.replace(/\s/g, ""))) ??
+            currentRolls.find((roll) => {
+              const parsed = scalableDice(roll.formula);
+              return parsed && [...extraDice.dice.keys()].some((die) => parsed.dice.has(die));
+            }));
         lowestSlot = spellLevel;
-        selectedSlot ??= lowestSlot;
-        const upcast = Boolean(extraDice && scaleRoll && Number.isInteger(spellLevel) && spellLevel > 0 && spellLevel < 9);
+        const upcast = Boolean(slotScaling && Number.isInteger(spellLevel) && spellLevel > 0 && spellLevel < 9);
+        slots = upcast ? slotScaling.levels ?? Array.from({ length: 10 - spellLevel }, (_, index) => spellLevel + index) : [];
+        if (!slots.includes(selectedSlot)) selectedSlot = lowestSlot;
         controls.hidden = !upcast;
-        up.disabled = selectedSlot >= 9;
+        controls.title = slotScaling?.text ?? "";
+        up.disabled = selectedSlot >= slots.at(-1);
         down.disabled = selectedSlot <= lowestSlot;
         meta.textContent = spellLevel === 0 ? "Cantrip · lvl. 0" : spell ?
           `Kouzlo${Number.isInteger(selectedSlot) ? ` · lvl. ${selectedSlot}` : ""}` : section;
@@ -1660,8 +1699,8 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
             addRoll(row, roll, roll.formula, true);
             continue;
           }
-          const parsed = scalableDice(roll.formula);
           if (tierDice) {
+            const parsed = scalableDice(roll.formula);
             const visible = level === undefined ? tiers : [tiers.findLast(([threshold]) => threshold <= level) ?? tiers[0]];
             for (const [threshold, tier] of visible) {
               const [[die, count]] = tier.dice;
@@ -1670,8 +1709,8 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
             }
           } else {
             const above = Math.max(lowestSlot, slotScaling.above ?? lowestSlot);
-            const increased = Math.max(0, selectedSlot - above) * extraDice.dice.get(sides);
-            const formula = increased ? diceFormula(sides, parsed.dice.get(sides) + increased, parsed.bonus) : roll.formula;
+            const increases = slotScaling.levels ? slots.indexOf(selectedSlot) : Math.max(0, selectedSlot - above);
+            const formula = addSlotDice(roll.formula, extraDice, increases);
             addRoll(row, { ...roll, formula }, formula, true, () => {
               if (selectedSlot === lowestSlot) return;
               selectedSlot = lowestSlot;
@@ -1682,7 +1721,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         applyFilters();
       };
       const changeSlot = (step) => {
-        selectedSlot = Math.min(9, Math.max(lowestSlot, selectedSlot + step));
+        selectedSlot = slots[Math.min(slots.length - 1, Math.max(0, slots.indexOf(selectedSlot) + step))];
         update();
       };
       const up = button(controls, "↑", () => changeSlot(1));
@@ -1692,12 +1731,12 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         control.setAttribute("aria-label", text);
       }
       update();
-      if (!link || (entry.characterScaling || entry.slotScaling) && Number.isInteger(entry.spellLevel)) return;
+      if (!link || (entry.characterScaling || entry.slotScaling?.text) && Number.isInteger(entry.spellLevel)) return;
       const hash = link.slice(link.indexOf("#") + 1);
       loadSpell(hash.split("_").at(-1), hash, label).then((record) => {
         if (!block.isConnected) return;
         const standard = spellRules(record);
-        rules = { ...standard, ...rules };
+        rules = { ...rules, ...standard };
         const imported = actionRolls(label, entryLines(record.entries));
         currentRolls = [...baseRolls, ...imported.filter((roll) => !baseRolls.some((saved) => saved.label === roll.label))];
         update();

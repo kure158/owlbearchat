@@ -98,10 +98,9 @@
       I: "Illusion", N: "Necromancy", T: "Transmutation", V: "Evocation"
     };
     const plainText = (value) => value.replace(/\{@(\w+) ([^{}]*)\}/g, (_, tag, content) => {
-      const [text, second, display] = content.split("|");
-      if (tag === "dice" || tag === "damage" || tag === "scaledice" || tag === "scaledamage") {
-        return tag.startsWith("scale") ? text : second || text;
-      }
+      const [text, second, display, , scaleDisplay] = content.split("|");
+      if (tag === "scaledice" || tag === "scaledamage") return scaleDisplay || display || text;
+      if (tag === "dice" || tag === "damage") return second || text;
       return display || text;
     });
 
