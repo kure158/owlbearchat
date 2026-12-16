@@ -1,5 +1,6 @@
 import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js";
-import { loadSpell, searchSpells } from "./spell-catalog.js?v=0.12.23";
+import { loadSpell, searchSpells } from "./spell-catalog.js?v=0.12.24";
+import { appendSpellText, isSpellLinkTag } from "./spell-links.js?v=0.12.25";
 
 const DATA_ROOT = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/";
 const BESTIARY_URL = "https://5e.tools/bestiary.html";
@@ -140,8 +141,9 @@ async function loadCreature(match) {
   return normalizeStatblock(raw, match.hash);
 }
 
-function plain(text) {
-  return String(text).replace(/\{@(\w+)(?:\s+([^{}]*))?\}/g, (_, tag, content = "") => {
+function plain(text, { preserveLinks = false } = {}) {
+  return String(text).replace(/\{@(\w+)(?:\s+([^{}]*))?\}/g, (markup, tag, content = "") => {
+    if (preserveLinks && isSpellLinkTag(tag)) return markup;
     const [value, , display] = content.split("|");
     if (tag === "hit" && /^-?\d+$/.test(value)) return signed(Number(value));
     if (tag === "dc") return `DC ${value}`;
@@ -152,10 +154,15 @@ function plain(text) {
   });
 }
 
+const plainDescription = (text) => plain(text, { preserveLinks: true });
+
 function entryLines(entry) {
   if (typeof entry === "string") return [entry];
   if (Array.isArray(entry)) return entry.flatMap(entryLines);
   if (!entry || typeof entry !== "object") return [];
+  if (entry.type === "link" && typeof entry.href?.url === "string") {
+    return [`{@link ${entry.text ?? entry.href.url}|${entry.href.url}}`];
+  }
   const lines = [
     ...entryLines(entry.headerEntries), ...entryLines(entry.entries ?? entry.entry),
     ...entryLines(entry.items), ...entryLines(entry.footerEntries)
@@ -296,7 +303,7 @@ export function normalizeStatblock(raw, hash) {
       const label = entry.name ?? title;
       const lines = entryLines(entry.entries ?? entry);
       rolls.push(...actionRolls(label, lines));
-      return { label: entry.name, lines: lines.map(plain), attackTypes: actionTypes(lines) };
+      return { label: entry.name, lines: lines.map(plainDescription), attackTypes: actionTypes(lines) };
     });
     sections.push({ title, entries });
   }
@@ -530,7 +537,7 @@ export function customStatblock(form, spells = []) {
   }
   if (spells.length) {
     creature.sections.push({ title: "Akce", entries: spells.map(({ name, lines, level, rules }) =>
-      ({ label: name, lines: lines.map(plain), spellLevel: level, ...rules })) });
+      ({ label: name, lines: lines.map(plainDescription), spellLevel: level, ...rules })) });
     for (const spell of spells) creature.rolls.push(...actionRolls(spell.name, spell.baseLines ?? spell.lines));
   }
   creature.rolls.unshift(...readRollLines(String(form.get("rolls") ?? "")));
@@ -1730,7 +1737,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
             const body = get("creature-action-description");
             body.replaceChildren(...(entry.lines.length ? entry.lines : ["Bez dalšího popisu."]).map((line) => {
               const paragraph = document.createElement("p");
-              paragraph.textContent = line;
+              appendSpellText(paragraph, line, plain);
               return paragraph;
             }));
             openPopup(actionDetails, open);
@@ -1753,7 +1760,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
           description.append(summary);
           for (const line of entry.lines) {
             const paragraph = document.createElement("p");
-            paragraph.textContent = line;
+            appendSpellText(paragraph, line, plain);
             description.append(paragraph);
           }
           block.append(description);
@@ -1957,7 +1964,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         const source = `https://5e.tools/spells.html#${spell.hash}`;
         if (actions.some(({ entries }) => entries.some(({ lines }) => lines.includes(source)))) continue;
         const group = actions.find(({ title }) => title === "Akce");
-        const entry = { label: spell.name, lines: spell.lines.map(plain), spellLevel: spell.level, ...spell.rules };
+        const entry = { label: spell.name, lines: spell.lines.map(plainDescription), spellLevel: spell.level, ...spell.rules };
         if (group) group.entries.push(entry);
         else actions.push({ title: "Akce", entries: [entry] });
         updatedRolls.push(...actionRolls(spell.name, spell.baseLines ?? spell.lines));

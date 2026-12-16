@@ -13,6 +13,7 @@ const pages = new Map([
   ["/", ["index.html", html]],
   ["/spell.html", ["spell.html", html]],
   ["/spell-catalog.js", ["spell-catalog.js", javascript]],
+  ["/spell-links.js", ["spell-links.js", javascript]],
   ["/roll.html", ["roll.html", html]],
   ["/dice.js", ["dice.js", javascript]],
   ["/floating-drag.js", ["floating-drag.js", javascript]],

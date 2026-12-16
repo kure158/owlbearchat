@@ -80,7 +80,8 @@
   </div>
   <script type="module">
     import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.17";
-    import { searchSpells } from "./spell-catalog.js?v=0.12.23";
+    import { searchSpells } from "./spell-catalog.js?v=0.12.24";
+    import { appendSpellText } from "./spell-links.js?v=0.12.25";
     const params = new URLSearchParams(location.search);
     const mobile = params.get("mobile") === "1" && window.parent !== window;
     const OBR = mobile ? window.parent.screenChatMobile : (await import("./vendor/owlbear-sdk.mjs")).default;
@@ -198,7 +199,8 @@
 
     function appendText(parent, tag, content) {
       const node = document.createElement(tag);
-      node.textContent = plainText(content);
+      if (tag === "option") node.textContent = plainText(content);
+      else appendSpellText(node, content, plainText);
       parent.append(node);
       return node;
     }
@@ -207,6 +209,8 @@
       for (const entry of entries) {
         if (typeof entry === "string") {
           appendText(parent, "p", entry);
+        } else if (entry?.type === "link" && typeof entry.href?.url === "string") {
+          appendText(parent, "p", `{@link ${entry.text ?? entry.href.url}|${entry.href.url}}`);
         } else if (entry?.type === "list") {
           const list = document.createElement("ul");
           parent.append(list);

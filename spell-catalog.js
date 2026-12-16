@@ -3,6 +3,7 @@ const SUPPLEMENTS = "https://raw.githubusercontent.com/TheGiddyLimit/homebrew/ma
 const PACKS = {
   GHPG: "Ghostfire Gaming; Grim Hollow - Player's Guide - 2014.json",
   GrimHollowPG24: "Ghostfire Gaming; Grim Hollow - Player's Guide - 2024.json",
+  HumblewoodCampaignSetting: "Hit Point Press; Humblewood Campaign Setting.json",
   ValdaPlayerPack2: "Mage Hand Press; Valda's Spire of Secrets - Player Pack 2.json",
   HelianasGuidetoMonsterHunting: "Loot Tavern; Heliana's Guide To Monster Hunting.json"
 };
