@@ -1,3 +1,5 @@
+import { openRegularModal } from "./critical-hit.js?v=0.12.33";
+
 function previewChannel(id) {
   return new BroadcastChannel(id);
 }
@@ -61,9 +63,9 @@ function livePreview(OBR, surface, width, height, position) {
   let closed = false;
   let markDrawn;
   const drawing = new Promise((resolve) => { markDrawn = resolve; });
-  const opened = OBR.modal.open({
+  const opened = openRegularModal(OBR, {
     id, url: url.href, fullScreen: true, hidePaper: true, hideBackdrop: true, disablePointerEvents: true
-  });
+  }, { ifAvailable: true });
   const restore = () => { surface.style.opacity = savedOpacity; };
   const close = () => {
     if (closed) return;
@@ -73,7 +75,7 @@ function livePreview(OBR, surface, width, height, position) {
     restore();
     channel.postMessage({ type: "cancel" });
     channel.close();
-    opened.then(() => OBR.modal.close(id)).catch(console.error);
+    opened.then((visible) => { if (visible) return OBR.modal.close(id); }).catch(console.error);
   };
   const onPageHide = () => { if (!finished) close(); };
   window.addEventListener("pagehide", onPageHide, { once: true });
@@ -89,7 +91,7 @@ function livePreview(OBR, surface, width, height, position) {
       close();
     }
   };
-  opened.catch(close);
+  opened.then((visible) => { if (!visible) close(); }, close);
   return {
     move(next) {
       position = next;

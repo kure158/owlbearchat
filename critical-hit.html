@@ -43,7 +43,13 @@
       setTimeout(async () => {
         if (gif.status === "fulfilled") URL.revokeObjectURL(gif.value);
         if (sound.status === "fulfilled") URL.revokeObjectURL(sound.value);
-        await OBR.modal.close(id).catch(console.error);
+        if (typeof BroadcastChannel === "undefined") {
+          await OBR.modal.close(id).catch(console.error);
+        } else {
+          const channel = new BroadcastChannel(id);
+          channel.postMessage("finished");
+          channel.close();
+        }
       }, 4500);
     });
   </script>

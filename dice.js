@@ -1,5 +1,6 @@
 import { LOCAL_ROLL_CHANNEL, ROLL_CHANNEL } from "./mobile-protocol.js";
 import { announceRollSound } from "./roll-sound.js?v=0.12.32";
+import { openRegularModal } from "./critical-hit.js?v=0.12.33";
 
 const SIDES = [4, 6, 8, 10, 12, 20];
 const MAX_DICE = 100;
@@ -497,7 +498,7 @@ async function openDiceWindow(OBR, mode, params) {
     const id = `${TOAST_ID}.${crypto.randomUUID()}`;
     const url = new URL("roll.html", window.location.href);
     url.search = new URLSearchParams({ mode, windowId: id, transport: "modal", position: rollPosition(), ...params });
-    await OBR.modal.open({
+    await openRegularModal(OBR, {
       id, url: url.href, fullScreen: true,
       hidePaper: true, hideBackdrop: true, disablePointerEvents: true
     });
