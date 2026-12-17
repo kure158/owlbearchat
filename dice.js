@@ -1,6 +1,6 @@
 import { LOCAL_ROLL_CHANNEL, ROLL_CHANNEL } from "./mobile-protocol.js";
 import { playRollSound } from "./roll-sound.js?v=0.12.34";
-import { announceCriticalHit, openRegularModal } from "./critical-hit.js?v=0.12.33";
+import { announceD20Effect, openRegularModal } from "./critical-hit.js?v=0.12.36";
 
 const SIDES = [4, 6, 8, 10, 12, 20];
 const MAX_DICE = 100;
@@ -298,9 +298,13 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
       say(rows.length === 1 ? "" : `Iniciativa: ${rows.length} hodů`);
       const privateBatch = isGM && initiative && results.length > 1;
       if (privateBatch && !mobile) playRollSound().catch(console.error);
-      if (!mobile && !privateBatch && results.some(({ groups, mode }) => groups.some(({ sides, values, kept }) =>
-        sides === 20 && (mode ? kept === 20 : values.includes(20))))) {
-        announceCriticalHit(OBR).catch(console.error);
+      if (!mobile && !privateBatch) {
+        for (const face of [20, 1]) {
+          if (results.some(({ groups, mode }) => groups.some(({ sides, values, kept }) =>
+            sides === 20 && (mode ? kept === face : values.includes(face))))) {
+            announceD20Effect(OBR, face).catch(console.error);
+          }
+        }
       }
       const tasks = [privateBatch ? Promise.resolve() : announce(results, initiative)];
       if (initiative && isGM) {

@@ -11,19 +11,22 @@ export async function openRegularModal(OBR, options, { ifAvailable = false } = {
     (lock) => lock ? open() : false);
 }
 
-export function announceCriticalHit(OBR) {
-  return OBR.broadcast.sendMessage(CHANNEL, crypto.randomUUID(), { destination: "ALL" });
+export function announceD20Effect(OBR, face) {
+  const id = crypto.randomUUID();
+  return OBR.broadcast.sendMessage(CHANNEL, face === 20 ? id : { id, face }, { destination: "ALL" });
 }
 
-export function listenForCriticalHits(OBR) {
+export function listenForD20Effects(OBR) {
   const seen = new Set();
   OBR.broadcast.onMessage(CHANNEL, async ({ data }) => {
-    if (typeof data !== "string" || !/^[\da-f-]{36}$/i.test(data) || seen.has(data)) return;
-    seen.add(data);
+    const { id: eventId, face } = typeof data === "string" ? { id: data, face: 20 } : data ?? {};
+    if ((face !== 1 && face !== 20) || typeof eventId !== "string" ||
+      !/^[\da-f-]{36}$/i.test(eventId) || seen.has(eventId)) return;
+    seen.add(eventId);
     if (seen.size > 200) seen.delete(seen.values().next().value);
-    const id = `${CHANNEL}.${data}`;
+    const id = `${CHANNEL}.${eventId}`;
     try {
-      const open = () => showCriticalHit(OBR, id);
+      const open = () => showD20Effect(OBR, id, face);
       await (navigator.locks ? navigator.locks.request(MODAL_LAYER, open) : open());
     } catch (error) {
       console.error(error);
@@ -31,10 +34,11 @@ export function listenForCriticalHits(OBR) {
   });
 }
 
-async function showCriticalHit(OBR, id) {
+async function showD20Effect(OBR, id, face) {
   const url = new URL("critical-hit.html", import.meta.url);
   url.searchParams.set("id", id);
-  url.searchParams.set("v", "0.12.33");
+  url.searchParams.set("face", String(face));
+  url.searchParams.set("v", "0.12.36");
   const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(id);
   let timeout;
   const finished = new Promise((resolve) => {

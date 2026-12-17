@@ -1,5 +1,5 @@
-import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js?v=0.12.35";
-import { announceCriticalHit } from "./critical-hit.js?v=0.12.33";
+import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js?v=0.12.36";
+import { announceD20Effect } from "./critical-hit.js?v=0.12.36";
 import { loadSpell, searchSpells } from "./spell-catalog.js?v=0.12.24";
 import { appendSpellText, isSpellLinkTag } from "./spell-links.js?v=0.12.25";
 
@@ -1283,7 +1283,9 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         if (singleD20 && result.groups[0].kept === 20) {
           actionMarker.hidden = false;
           criticalMarker = actionMarker;
-          if (!mobile && !detached) announceCriticalHit(OBR).catch(console.error);
+        }
+        if (singleD20 && !mobile && !detached && [1, 20].includes(result.groups[0].kept)) {
+          announceD20Effect(OBR, result.groups[0].kept).catch(console.error);
         }
       }
       const name = `${creature.name} · ${label}`;
