@@ -1,4 +1,6 @@
-import { HOST_UNAVAILABLE, INVITE_PATTERN, INVITE_REVOKED, ROLL_CHANNEL } from "./mobile-protocol.js";
+import {
+  D20_EFFECT_CHANNEL, HOST_UNAVAILABLE, INVITE_PATTERN, INVITE_REVOKED, ROLL_CHANNEL, TYPICO_CHANNEL
+} from "./mobile-protocol.js?v=0.12.38";
 
 const DEFAULT_PLAYER_COLOR = "#ffdb57";
 
@@ -80,6 +82,10 @@ export function mobileClient(metadataKey) {
         requests.get(event.requestId)?.(event.ok ? undefined : new Error("Odeslání se nepotvrdilo."), event.item);
       } else if (event?.type === "roll" && joined) {
         receive(ROLL_CHANNEL, event.roll);
+      } else if (event?.type === "d20" && joined) {
+        receive(D20_EFFECT_CHANNEL, event.effect);
+      } else if (event?.type === "typico" && joined) {
+        receive(TYPICO_CHANNEL, null);
       }
     });
     connection.addEventListener("close", ({ code }) => {
@@ -90,7 +96,7 @@ export function mobileClient(metadataKey) {
       if (code === INVITE_REVOKED) {
         form.hidden = true;
         setStatus("Pozvánka už neplatí. Požádej GM o nový odkaz.");
-      } else if (code !== 1008 && initialized) {
+      } else if (code !== 1008 && (initialized || waiting || code === HOST_UNAVAILABLE)) {
         form.hidden = true;
         const hostUnavailable = code === HOST_UNAVAILABLE;
         setStatus(hostUnavailable ? "Čekám, až se GM připojí v Owlbearu…" : "Spojení vypadlo. Připojuji znovu…");
@@ -118,16 +124,17 @@ export function mobileClient(metadataKey) {
     const address = new URL(url);
     if (address.origin !== location.origin) throw new Error("Neplatná adresa dialogu.");
     const toast = address.searchParams.get("mode") === "dice-toast";
+    const effect = address.pathname === "/critical-hit.html";
     address.hash = "";
     address.searchParams.set("mobile", "1");
-    const container = document.createElement(toast ? "div" : "dialog");
+    const container = document.createElement(toast || effect ? "div" : "dialog");
     const frame = document.createElement("iframe");
-    frame.title = toast ? "Výsledek hodu" : "Screen Chat";
+    frame.title = effect ? "Efekt hodu d20" : toast ? "Výsledek hodu" : "Screen Chat";
     frame.src = address.href;
     container.dataset.mode = address.searchParams.get("mode") ?? "";
     if (toast) container.dataset.position = address.searchParams.get("position") || "bottom-right";
-    container.className = toast ? "mobile-toast" : "mobile-dialog";
-    container.style.setProperty("--frame-height", `${height}px`);
+    container.className = effect ? "mobile-d20-effect" : toast ? "mobile-toast" : "mobile-dialog";
+    if (!effect) container.style.setProperty("--frame-height", `${height}px`);
     container.append(frame);
     windows.get(id)?.remove();
     windows.set(id, container);
@@ -135,8 +142,19 @@ export function mobileClient(metadataKey) {
       if (windows.get(id) === container) windows.delete(id);
       container.remove();
     });
-    document.body.append(container);
-    if (!toast) container.showModal();
+    if (toast || effect) {
+      if (typeof container.showPopover === "function") {
+        container.popover = "manual";
+        document.body.append(container);
+        container.showPopover();
+      } else {
+        const dialog = [...document.querySelectorAll(".mobile-dialog[open]")].at(-1);
+        (dialog ?? document.body).append(container);
+      }
+    } else {
+      document.body.append(container);
+      container.showModal();
+    }
   }
 
   const client = {
@@ -169,6 +187,7 @@ export function mobileClient(metadataKey) {
       },
       async sendMessage(channel, data, { destination } = {}) {
         if (destination === "REMOTE" && channel === ROLL_CHANNEL) await send("roll", { roll: data });
+        else if (destination === "REMOTE" && channel === TYPICO_CHANNEL) await send("typico", {});
         else if (destination === "LOCAL") receive(channel, data);
       }
     },

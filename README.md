@@ -3,11 +3,16 @@ a simple chat for owlbear rodeo
 
 ## Mobilní chat
 
-Mobilní prohlížeč zobrazí samostatný panel **Chat** a **Kostky**. Chat podporuje
+Mobilní prohlížeč zobrazí samostatné záložky **Chat**, **Kostky** a **Bestiář**. Chat podporuje
 odpovědi, opakování zpráv, barvu, dobu zobrazení a trvale připnuté otázky.
 Záložka **Kostky** obsahuje bonusy, výhodu a nevýhodu, iniciativu, presety hodů
 a útoků a místní historii. Zprávy a výsledky hodů se sdílejí s místností
-Owlbear Rodeo. Odesílatel z telefonu je označený příponou `(mobil)`.
+Owlbear Rodeo. Přirozená 1 a 20 mají animaci a zvuk. Příkaz `/typico` se
+přenáší mezi telefonem a Owlbearem. Přehrávání zvuků závisí na oprávnění
+prohlížeče. Odesílatel z telefonu je označený příponou `(mobil)`.
+
+V mobilním **Bestiáři** lze importovat JSON z desktopového Bestiáře i z Almanacu
+a používat hody ze statblocku.
 
 Vzhled chatu, barva a doba zobrazení a presety se ukládají v prohlížeči.
 Přes nastavení lze stáhnout a načíst zálohu JSON kompatibilní s desktopem.
@@ -45,8 +50,8 @@ můžeš službu probudit otevřením její veřejné HTTPS adresy.
 Pozvánky jsou trvalé pro danou místnost a prohlížeč GM. Přístupový klíč je
 uložený v prohlížeči GM. Když GM ve stejném prohlížeči obnoví nebo znovu otevře
 místnost, rozšíření automaticky obnoví stejné pozvánky. Stejné odkazy přežijí
-i uspání nebo restart Renderu. Mobilní stránka se sama znovu připojí, jakmile
-se GM vrátí. Mezitím zůstává dříve načtený chat na mobilu k přečtení.
+i uspání nebo restart Renderu. Mobilní stránka počká na GM a sama se připojí,
+jakmile se GM vrátí. Mezitím zůstává dříve načtený chat na mobilu k přečtení.
 
 Spojení udržuje rozšíření na pozadí, takže GM může panel chatu zavřít. Tlačítko
 **Zrušit pozvánky** ukončí spojení a odstraní klíč z prohlížeče GM. Nový

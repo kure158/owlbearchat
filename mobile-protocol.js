@@ -2,12 +2,20 @@ export const MESSAGE_DURATIONS = [0, 5000, 10000, 20000, 60000];
 export const MOBILE_TEXT_LIMIT = 500;
 export const ROLL_CHANNEL = "com.custom.screenchat.diceRoll";
 export const LOCAL_ROLL_CHANNEL = "com.custom.screenchat.localDiceRoll";
+export const D20_EFFECT_CHANNEL = "com.custom.screenchat.criticalHit";
+export const TYPICO_CHANNEL = "com.custom.screenchat.typico";
+export const LOCAL_TYPICO_CHANNEL = "com.custom.screenchat.localTypico";
 export const LAYOUT_CHANNEL = "com.custom.screenchat.layoutChanged";
 export const INVITE_PATTERN = /^(?:v1_)?[\w-]{24}$/;
 export const HOST_KEY_PATTERN = /^[0-9a-f]{64}$/;
 export const INVITE_REVOKED = 4001;
 export const HOST_UNAVAILABLE = 4002;
 export const HOST_REPLACED = 4003;
+
+export function readD20Effect(value) {
+  const { id, face } = typeof value === "string" ? { id: value, face: 20 } : value ?? {};
+  if ((face === 1 || face === 20) && typeof id === "string" && /^[\da-f-]{36}$/i.test(id)) return { id, face };
+}
 
 export function readMobileDraft(value) {
   if (typeof value?.text !== "string" || !MESSAGE_DURATIONS.includes(value.duration) ||
@@ -47,6 +55,7 @@ export function readMobileRoll(value, isGM) {
     id: value.id,
     initiative: value.initiative === true,
     totals: value.totals,
-    animations
+    animations,
+    d20Faces: Array.isArray(value.d20Faces) ? [20, 1].filter((face) => value.d20Faces.includes(face)) : []
   };
 }

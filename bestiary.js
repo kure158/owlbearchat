@@ -1,5 +1,5 @@
-import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js?v=0.12.36";
-import { announceD20Effect } from "./critical-hit.js?v=0.12.36";
+import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js?v=0.12.38";
+import { announceD20Effect } from "./critical-hit.js?v=0.12.38";
 import { loadSpell, searchSpells } from "./spell-catalog.js?v=0.12.24";
 import { appendSpellText, isSpellLinkTag } from "./spell-links.js?v=0.12.25";
 
@@ -740,9 +740,6 @@ export function initBestiary(OBR, openWindow, { mobile = false } = {}) {
     summary.textContent = heading.textContent;
     heading.replaceWith(list);
     list.append(summary, library);
-    const importer = get("almanac-import");
-    importer.title = "Importovat statblock JSON z bestiáře nebo Almanacu";
-    importer.setAttribute("aria-label", importer.title);
   }
   const downloadCreature = (creature) => {
     const filename = creature.name.replace(/[<>:"/\\|?*\p{Cc}]/gu, "_").trim().slice(0, 100);
@@ -839,7 +836,7 @@ export function initBestiary(OBR, openWindow, { mobile = false } = {}) {
     if (!file) return;
     try {
       const raw = JSON.parse(await file.text());
-      const creature = !mobile && typeof raw?.id === "string" && Array.isArray(raw.facts)
+      const creature = typeof raw?.id === "string" && Array.isArray(raw.facts)
         ? readCreatureImport(raw) : fromAlmanac(raw);
       const saved = saveCreature(key, creature);
       refresh();
@@ -847,8 +844,7 @@ export function initBestiary(OBR, openWindow, { mobile = false } = {}) {
       if (existing) open({ creature: existing.id });
     } catch (error) {
       console.error(error);
-      showStatus(status, mobile ? "Statblock z Almanacu se nepodařilo načíst. Vyber exportovaný soubor JSON."
-        : "Statblock se nepodařilo načíst. Vyber JSON vyexportovaný z bestiáře nebo Almanacu.");
+      showStatus(status, "Statblock se nepodařilo načíst. Vyber JSON vyexportovaný z bestiáře nebo Almanacu.");
     }
   });
   get("bestiary-create").addEventListener("submit", (event) => {
@@ -1274,6 +1270,8 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         parsed.dice.set(20, 2);
       }
       const result = rollDice(parsed, mode);
+      const face = actionMarker && singleD20 ? result.groups[0].kept : undefined;
+      const d20Faces = [1, 20].includes(face) ? [face] : [];
       if (actionMarker) {
         if (critical || singleD20) clearCritical();
         if (critical) {
@@ -1284,8 +1282,8 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
           actionMarker.hidden = false;
           criticalMarker = actionMarker;
         }
-        if (singleD20 && !mobile && !detached && [1, 20].includes(result.groups[0].kept)) {
-          announceD20Effect(OBR, result.groups[0].kept).catch(console.error);
+        if (!mobile && !detached && d20Faces.length) {
+          announceD20Effect(OBR, face).catch(console.error);
         }
       }
       const name = `${creature.name} · ${label}`;
@@ -1300,7 +1298,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         console.error(error);
         report("Hod proběhl, ale historii se nepodařilo uložit.");
       }
-      await announce([result]);
+      await announce([result], false, d20Faces);
     } catch (error) {
       report(error.message || "Hod se nepodařilo provést.");
     }

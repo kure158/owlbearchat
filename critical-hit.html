@@ -13,9 +13,9 @@
 <body>
   <img alt="Kritický zásah!" width="299" height="167" hidden>
   <script type="module">
-    import OBR from "./vendor/owlbear-sdk.mjs";
-
     const params = new URLSearchParams(location.search);
+    const mobile = params.get("mobile") === "1" && window.parent !== window;
+    const OBR = mobile ? window.parent.screenChatMobile : (await import("./vendor/owlbear-sdk.mjs")).default;
     const id = params.get("id");
     const isNaturalOne = params.get("face") === "1";
     const asset = isNaturalOne ? "d20-1" : "d20-20";
@@ -51,7 +51,7 @@
         if (gif.status === "fulfilled") URL.revokeObjectURL(gif.value);
         if (sound.status === "fulfilled") URL.revokeObjectURL(sound.value);
         if (typeof BroadcastChannel === "undefined") {
-          await OBR.modal.close(id).catch(console.error);
+          await (OBR.modal ?? OBR.popover).close(id).catch(console.error);
         } else {
           const channel = new BroadcastChannel(id);
           channel.postMessage("finished");

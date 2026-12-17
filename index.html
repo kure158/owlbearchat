@@ -747,7 +747,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="mobile.css?v=0.12.15" />
+  <link rel="stylesheet" href="mobile.css?v=0.12.38" />
 </head>
 <body>
 
@@ -885,7 +885,7 @@
       </details>
       <p id="bestiary-status" role="status" hidden></p>
       <div class="row">
-        <button type="button" class="icon-button" id="almanac-import" aria-label="Importovat statblock z Almanacu" title="Importovat statblock z Almanacu"><img src="icons/upload.svg" alt="" /></button>
+        <button type="button" class="icon-button" id="almanac-import" aria-label="Importovat statblock JSON z bestiáře nebo Almanacu" title="Importovat statblock JSON z bestiáře nebo Almanacu"><img src="icons/upload.svg" alt="" /></button>
         <input type="file" id="almanac-file" accept=".json,application/json" hidden />
       </div>
       <h2>Moje příšery</h2>
@@ -1057,7 +1057,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.37</p>
+      <p class="app-version">Verze 0.12.38</p>
       </div>
     </div>
   </section>
@@ -1131,12 +1131,12 @@
   </aside>
 
   <script type="module">
-    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.36";
-    import { listenForD20Effects } from "./critical-hit.js?v=0.12.36";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.36";
+    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.38";
+    import { listenForD20Effects } from "./critical-hit.js?v=0.12.38";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.38";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
-    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.34";
-    import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
+    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.38";
+    import { LAYOUT_CHANNEL, LOCAL_TYPICO_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js?v=0.12.38";
     import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.33";
 
     const META_KEY = "com.custom.screenchat.activeMessages";
@@ -1151,8 +1151,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.37";
-    const TYPICO_CHANNEL = "com.custom.screenchat.typico";
+    const APP_VERSION = "0.12.38";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
     const GAME_BAR_HEIGHT = 48;
@@ -1192,7 +1191,7 @@
     if (mobile) document.documentElement.classList.add(mobileWindow ? "mobile-window" : "mobile-main");
     if (mobile && !mobileWindow) document.getElementById("mobile-entry").hidden = false;
     const OBR = detachedEditor ? null : mobileWindow ? window.parent.screenChatMobile
-      : mobile ? (await import("./mobile.js?v=0.12.15")).mobileClient(META_KEY)
+      : mobile ? (await import("./mobile.js?v=0.12.38")).mobileClient(META_KEY)
       : (await import("./vendor/owlbear-sdk.mjs")).default;
 
     if (mode === "overlay" || mode === "background") {
@@ -1285,6 +1284,8 @@
         }
         if (mobile) {
           listenForDiceRolls(OBR);
+          listenForD20Effects(OBR);
+          OBR.broadcast.onMessage(TYPICO_CHANNEL, () => playTypico().catch(console.error));
           const apply = (value) => {
             const layout = normalizeLayout(value);
             const history = document.getElementById("chat-history");
@@ -2442,8 +2443,10 @@
           sendButton.disabled = true;
           try {
             const playback = playTypico();
-            const broadcast = mobile ? Promise.resolve() :
-              OBR.broadcast.sendMessage(TYPICO_CHANNEL, null, { destination: "REMOTE" });
+            const broadcast = OBR.broadcast.sendMessage(TYPICO_CHANNEL, null, { destination: "REMOTE" });
+            if (!mobile) {
+              OBR.broadcast.sendMessage(LOCAL_TYPICO_CHANNEL, null, { destination: "LOCAL" }).catch(console.error);
+            }
             await Promise.all([playback, broadcast]);
             if (input.value === draft.text) clearInput();
             showStatus("");

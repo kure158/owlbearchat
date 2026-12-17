@@ -1,6 +1,6 @@
-import { LOCAL_ROLL_CHANNEL, ROLL_CHANNEL } from "./mobile-protocol.js";
+import { LOCAL_ROLL_CHANNEL, ROLL_CHANNEL } from "./mobile-protocol.js?v=0.12.38";
 import { playRollSound } from "./roll-sound.js?v=0.12.34";
-import { announceD20Effect, openRegularModal } from "./critical-hit.js?v=0.12.36";
+import { announceD20Effect, openRegularModal } from "./critical-hit.js?v=0.12.38";
 
 const SIDES = [4, 6, 8, 10, 12, 20];
 const MAX_DICE = 100;
@@ -197,13 +197,14 @@ export function recordDiceHistory(playerId, rows) {
 
 export function createDiceAnnouncer(OBR, mobile = false) {
   let localNotices = Promise.resolve();
-  return async (results, initiative = false) => {
-    if (!mobile) playRollSound().catch(console.error);
+  return async (results, initiative = false, d20Faces = []) => {
+    playRollSound().catch(console.error);
     const sender = await OBR.player.getName();
     const event = {
       id: crypto.randomUUID(), sentAt: Date.now(),
       sender, senderId: OBR.player.id, initiative, totals: results.map(({ total }) => total),
-      animations: results.map(animationForRoll)
+      animations: results.map(animationForRoll),
+      ...(mobile && d20Faces.length ? { d20Faces } : {})
     };
     localNotices = localNotices.then(() => displayRolls(OBR, event)).catch(console.error);
     await OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "REMOTE" });
@@ -297,16 +298,13 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
       latest.hidden = false;
       say(rows.length === 1 ? "" : `Iniciativa: ${rows.length} hodů`);
       const privateBatch = isGM && initiative && results.length > 1;
-      if (privateBatch && !mobile) playRollSound().catch(console.error);
+      if (privateBatch) playRollSound().catch(console.error);
+      const d20Faces = [20, 1].filter((face) => results.some(({ groups, mode }) =>
+        groups.some(({ sides, values, kept }) => sides === 20 && (mode ? kept === face : values.includes(face)))));
       if (!mobile && !privateBatch) {
-        for (const face of [20, 1]) {
-          if (results.some(({ groups, mode }) => groups.some(({ sides, values, kept }) =>
-            sides === 20 && (mode ? kept === face : values.includes(face))))) {
-            announceD20Effect(OBR, face).catch(console.error);
-          }
-        }
+        for (const face of d20Faces) announceD20Effect(OBR, face).catch(console.error);
       }
-      const tasks = [privateBatch ? Promise.resolve() : announce(results, initiative)];
+      const tasks = [privateBatch ? Promise.resolve() : announce(results, initiative, d20Faces)];
       if (initiative && isGM) {
         const values = results.map(({ groups }) => groups[0].values[0]);
         tasks.push(openDiceWindow(OBR, "initiative", { rolls: values.join(","), bonus: rows[0].total - values[0] }));
