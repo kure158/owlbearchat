@@ -1257,12 +1257,16 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   }
   fitContent();
 
-  const performRoll = async (formula, label, mode, actionMarker) => {
+  const clearCritical = () => {
+    if (criticalMarker) criticalMarker.hidden = true;
+    criticalMarker = undefined;
+  };
+  const performRoll = async (formula, label, mode, actionMarker, canDoubleDice = true) => {
     if (!creature) return;
     try {
       const parsed = parseDiceFormula(formula);
       const singleD20 = parsed.dice.size === 1 && parsed.dice.get(20) === 1;
-      const critical = Boolean(actionMarker && criticalMarker && !mode);
+      const critical = Boolean(actionMarker && criticalMarker && canDoubleDice && !singleD20 && !mode);
       if (critical) {
         parsed.dice = new Map([...parsed.dice].map(([sides, count]) => [sides, count * 2]));
       } else if (mode && singleD20) {
@@ -1270,15 +1274,12 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       }
       const result = rollDice(parsed, mode);
       if (actionMarker) {
-        if (criticalMarker) {
-          criticalMarker.hidden = true;
-          criticalMarker = undefined;
-          if (critical) {
-            const dice = [...parsed.dice].map(([sides, count]) => `${count}d${sides}`).join("+");
-            result.detail = `${dice}${parsed.bonus ? signed(parsed.bonus) : ""} · ${result.detail}`;
-          }
+        if (critical || singleD20) clearCritical();
+        if (critical) {
+          const dice = [...parsed.dice].map(([sides, count]) => `${count}d${sides}`).join("+");
+          result.detail = `${dice}${parsed.bonus ? signed(parsed.bonus) : ""} · ${result.detail}`;
         }
-        if (singleD20 && !critical && result.groups[0].kept === 20) {
+        if (singleD20 && result.groups[0].kept === 20) {
           actionMarker.hidden = false;
           criticalMarker = actionMarker;
         }
@@ -1395,9 +1396,12 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       report("Bonus se nepodařilo uložit.");
     }
   });
+  const quickCritical = get("creature-quick-critical");
   for (const control of card.querySelectorAll("[data-quick-roll]")) {
     const type = control.dataset.quickRoll;
-    const run = (mode) => performRoll(`1d20${signed(getQuickBonus(type))}`, control.getAttribute("aria-label"), mode);
+    const run = (mode) => performRoll(
+      `1d20${signed(getQuickBonus(type))}`, control.getAttribute("aria-label"), mode, quickCritical
+    );
     control.addEventListener("click", () => {
       closeRoll();
       run("");
@@ -1592,11 +1596,11 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     closePopup(actionDetails);
     closeRoll();
     for (const element of [stats, actions, bonus, special, rolls]) element.replaceChildren();
-    criticalMarker = undefined;
+    clearCritical();
     resultOutput.textContent = "";
     const used = new Set();
 
-    const addRoll = (parent, roll, caption = `${roll.label} ${roll.formula}`, isAction = false, afterRoll) => {
+    const addRoll = (parent, roll, caption = `${roll.label} ${roll.formula}`, isAction = false, afterRoll, canDoubleDice = true) => {
       used.add(roll);
       if (!roll.formula && /^-+$/.test(roll.label.split(" · ").at(-1))) {
         const gap = document.createElement("span");
@@ -1610,7 +1614,8 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       const marker = isAction ? document.createElement("span") : undefined;
       const control = button(target, caption, () => {
         closeRoll();
-        performRoll(roll.formula, roll.label, "", marker);
+        const healing = /(?:heal(?:ing)?|léčení|uzdravení)/i.test(roll.label.split(" · ").at(-1));
+        performRoll(roll.formula, roll.label, "", marker, canDoubleDice && !healing);
         afterRoll?.();
       });
       control.title = `${roll.label} · ${roll.formula}`;
@@ -1708,6 +1713,11 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
 
     const fillTile = (block, heading, meta, row, entry, section, label, baseRolls) => {
       const page = section === "Bonusové akce" ? "bonus" : "actions";
+      const restoresHitPoints = entry.lines.some((line) => /\bregains?\b[^.!?]*\bhit points\b/i.test(line));
+      const addTileRoll = (roll, caption, afterRoll) => {
+        const damage = /(?:zranění|damage)/i.test(roll.label.split(" · ").at(-1));
+        addRoll(row, roll, caption, true, afterRoll, !restoresHitPoints || damage);
+      };
       const link = entry.lines.find((line) => line.startsWith("https://5e.tools/spells.html#"));
       block.dataset.actionPage = page;
       const controls = document.createElement("span");
@@ -1765,7 +1775,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
             if (tierDice && dice && scaleRoll && dice.bonus === scalableDice(scaleRoll.formula)?.bonus &&
               roll.label === scaleRoll.label && tiers.some(([, tier]) =>
                 [...tier.dice].every(([die, count]) => dice.dice.get(die) === count))) continue;
-            addRoll(row, roll, roll.formula, true);
+            addTileRoll(roll, roll.formula);
             continue;
           }
           if (tierDice) {
@@ -1774,13 +1784,13 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
             for (const [threshold, tier] of visible) {
               const [[die, count]] = tier.dice;
               const formula = diceFormula(die, count, parsed.bonus);
-              addRoll(row, { ...roll, formula }, visible.length > 1 ? `LVL ${threshold} · ${formula}` : formula, true);
+              addTileRoll({ ...roll, formula }, visible.length > 1 ? `LVL ${threshold} · ${formula}` : formula);
             }
           } else {
             const above = Math.max(lowestSlot, slotScaling.above ?? lowestSlot);
             const increases = slotScaling.levels ? slots.indexOf(selectedSlot) : Math.max(0, selectedSlot - above);
             const formula = addSlotDice(roll.formula, extraDice, increases);
-            addRoll(row, { ...roll, formula }, formula, true, () => {
+            addTileRoll({ ...roll, formula }, formula, () => {
               if (selectedSlot === lowestSlot) return;
               selectedSlot = lowestSlot;
               update();
