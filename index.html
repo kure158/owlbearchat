@@ -1057,7 +1057,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.38</p>
+      <p class="app-version">Verze 0.12.39</p>
       </div>
     </div>
   </section>
@@ -1131,12 +1131,12 @@
   </aside>
 
   <script type="module">
-    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.38";
-    import { listenForD20Effects } from "./critical-hit.js?v=0.12.38";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.38";
+    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.39";
+    import { listenForD20Effects } from "./critical-hit.js?v=0.12.39";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.39";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
-    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.38";
-    import { LAYOUT_CHANNEL, LOCAL_TYPICO_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js?v=0.12.38";
+    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.39";
+    import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js?v=0.12.39";
     import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.33";
 
     const META_KEY = "com.custom.screenchat.activeMessages";
@@ -1151,7 +1151,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.38";
+    const APP_VERSION = "0.12.39";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
     const GAME_BAR_HEIGHT = 48;
@@ -1191,7 +1191,7 @@
     if (mobile) document.documentElement.classList.add(mobileWindow ? "mobile-window" : "mobile-main");
     if (mobile && !mobileWindow) document.getElementById("mobile-entry").hidden = false;
     const OBR = detachedEditor ? null : mobileWindow ? window.parent.screenChatMobile
-      : mobile ? (await import("./mobile.js?v=0.12.38")).mobileClient(META_KEY)
+      : mobile ? (await import("./mobile.js?v=0.12.39")).mobileClient(META_KEY)
       : (await import("./vendor/owlbear-sdk.mjs")).default;
 
     if (mode === "overlay" || mode === "background") {
@@ -1227,8 +1227,8 @@
       document.getElementById("game-link").href = game.url;
       const frame = document.getElementById("game-frame");
       frame.title = game.name;
-      frame.hidden = urlParams.get("collapsed") === "1";
-      frame.src = game.url;
+      frame.hidden = mobile || urlParams.get("collapsed") === "1";
+      if (!mobile) frame.src = game.url;
     }
     if (mode === "initiative" || mode === "dice-toast") {
       document.documentElement.classList.add("dice-window");
@@ -1285,7 +1285,6 @@
         if (mobile) {
           listenForDiceRolls(OBR);
           listenForD20Effects(OBR);
-          OBR.broadcast.onMessage(TYPICO_CHANNEL, () => playTypico().catch(console.error));
           const apply = (value) => {
             const layout = normalizeLayout(value);
             const history = document.getElementById("chat-history");
@@ -1947,7 +1946,7 @@
       ]);
       const game = GAMES[key];
       const width = Math.min(game.width, Math.max(1, viewportWidth - 32));
-      const height = Math.min(game.height, Math.max(1, viewportHeight - 32));
+      const height = Math.min(mobile ? GAME_BAR_HEIGHT : game.height, Math.max(1, viewportHeight - 32));
       await OBR.popover.open(gameWindowOptions(key, width, height,
         (viewportWidth - width) / 2, (viewportHeight - height) / 2, false));
     }
@@ -1973,14 +1972,21 @@
 
     function initGameWindow(key) {
       const id = GAME_WINDOW_PREFIX + key;
-      const frame = document.getElementById("game-frame");
       const toggle = document.getElementById("game-toggle");
+      let busy = false;
+      document.getElementById("game-close-btn").addEventListener("click", () => {
+        if (!busy) OBR.popover.close(id).catch(console.error);
+      });
+      if (mobile) {
+        toggle.hidden = true;
+        return;
+      }
+      const frame = document.getElementById("game-frame");
       const header = document.querySelector("#game-ui header");
       const width = Number(urlParams.get("width")) || window.innerWidth;
       const height = Number(urlParams.get("height")) || window.innerHeight;
       const originalLeft = Number(urlParams.get("left"));
       const originalTop = Number(urlParams.get("top"));
-      let busy = false;
       const renderCollapsed = (collapsed) => {
         frame.hidden = collapsed;
         const label = collapsed ? "Rozbalit hru" : "Sbalit hru";
@@ -2002,10 +2008,6 @@
           busy = false;
         }
       });
-      document.getElementById("game-close-btn").addEventListener("click", () => {
-        if (!busy) OBR.popover.close(id).catch(console.error);
-      });
-
       bindWindowDrag(OBR, header, {
         blocked: () => busy,
         async geometry() {
@@ -2439,14 +2441,15 @@
         const messageText = draft.text.trim();
         if (sending || !messageText) return;
         if (fromInput && messageText.toLowerCase() === "/typico") {
+          if (mobile) {
+            clearInput();
+            return showStatus("Mobilní verze je bez zvuku.");
+          }
           sending = true;
           sendButton.disabled = true;
           try {
             const playback = playTypico();
             const broadcast = OBR.broadcast.sendMessage(TYPICO_CHANNEL, null, { destination: "REMOTE" });
-            if (!mobile) {
-              OBR.broadcast.sendMessage(LOCAL_TYPICO_CHANNEL, null, { destination: "LOCAL" }).catch(console.error);
-            }
             await Promise.all([playback, broadcast]);
             if (input.value === draft.text) clearInput();
             showStatus("");

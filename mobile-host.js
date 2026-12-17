@@ -1,9 +1,9 @@
 import {
   D20_EFFECT_CHANNEL, HOST_KEY_PATTERN, HOST_REPLACED, INVITE_PATTERN, INVITE_REVOKED,
-  LOCAL_ROLL_CHANNEL, LOCAL_TYPICO_CHANNEL, ROLL_CHANNEL, TYPICO_CHANNEL,
+  LOCAL_ROLL_CHANNEL, ROLL_CHANNEL,
   readD20Effect, readMobileDraft, readMobileRoll
-} from "./mobile-protocol.js?v=0.12.38";
-import { announceD20Effect } from "./critical-hit.js?v=0.12.38";
+} from "./mobile-protocol.js?v=0.12.39";
+import { announceD20Effect } from "./critical-hit.js?v=0.12.39";
 
 const CONTROL_CHANNEL = "com.custom.screenchat.mobileControl";
 const STATE_CHANNEL = "com.custom.screenchat.mobileState";
@@ -65,15 +65,6 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
     if (effect && state.invite && connection?.readyState === WebSocket.OPEN) {
       connection.send(JSON.stringify({ type: "d20", effect }));
     }
-  });
-  const relayTypico = ({ data }) => {
-    if (state.invite && connection?.readyState === WebSocket.OPEN) {
-      connection.send(JSON.stringify({ type: "typico", participantId: data?.mobileParticipantId }));
-    }
-  };
-  OBR.broadcast.onMessage(TYPICO_CHANNEL, relayTypico);
-  OBR.broadcast.onMessage(LOCAL_TYPICO_CHANNEL, (event) => {
-    if (event.connectionId === localConnectionId) relayTypico(event);
   });
   const report = (next = state) => {
     state = next;
@@ -217,7 +208,7 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
         } catch {
           if (connection === socket) retry("Zprávy z Owlbearu se nepodařilo načíst. Zkouším znovu…");
         }
-      } else if (["send", "roll", "clear", "typico"].includes(message?.type) && state.invite) {
+      } else if (["send", "roll", "clear"].includes(message?.type) && state.invite) {
         const { id, participantId, nickname } = message;
         const valid = [id, participantId].every((value) => typeof value === "string" && /^[\w-]{24}$/.test(value)) &&
           typeof nickname === "string" && nickname.trim().length > 0 && nickname.length <= 40;
@@ -244,9 +235,6 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
             ok = true;
           } else if (valid && message.type === "clear" && isGM) {
             await clearMessages(isConnected);
-            ok = true;
-          } else if (valid && message.type === "typico") {
-            await OBR.broadcast.sendMessage(TYPICO_CHANNEL, { mobileParticipantId: participantId }, { destination: "ALL" });
             ok = true;
           }
         } catch (error) {

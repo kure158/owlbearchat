@@ -24,9 +24,6 @@
       document.title = "Přirozená jednička";
       image.alt = document.title;
     }
-    const audio = new Audio();
-    audio.volume = 0.3;
-
     async function readMedia(path) {
       const response = await fetch(path, { signal: AbortSignal.timeout(3000) });
       if (!response.ok) throw new Error(`Efekt kritického zásahu: HTTP ${response.status}`);
@@ -34,22 +31,23 @@
     }
 
     if (id?.startsWith("com.custom.screenchat.criticalHit.")) OBR.onReady(async () => {
-      const [gif, sound] = await Promise.allSettled([
-        readMedia(`./gif/${asset}.gif`),
-        readMedia(`./sounds/${asset}.mp3`)
-      ]);
+      const assets = [readMedia(`./gif/${asset}.gif`)];
+      if (!mobile) assets.push(readMedia(`./sounds/${asset}.mp3`));
+      const [gif, sound] = await Promise.allSettled(assets);
       if (gif.status === "fulfilled") {
         image.src = gif.value;
         image.hidden = false;
         setTimeout(() => { image.hidden = true; }, 3000);
       }
-      if (sound.status === "fulfilled") {
+      if (sound?.status === "fulfilled") {
+        const audio = new Audio();
+        audio.volume = 0.3;
         audio.src = sound.value;
         audio.play().catch(console.error);
       }
       setTimeout(async () => {
         if (gif.status === "fulfilled") URL.revokeObjectURL(gif.value);
-        if (sound.status === "fulfilled") URL.revokeObjectURL(sound.value);
+        if (sound?.status === "fulfilled") URL.revokeObjectURL(sound.value);
         if (typeof BroadcastChannel === "undefined") {
           await (OBR.modal ?? OBR.popover).close(id).catch(console.error);
         } else {
@@ -57,7 +55,7 @@
           channel.postMessage("finished");
           channel.close();
         }
-      }, isNaturalOne ? 5000 : 4500);
+      }, mobile ? 3000 : isNaturalOne ? 5000 : 4500);
     });
   </script>
 </body>

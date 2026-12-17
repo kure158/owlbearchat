@@ -7,9 +7,9 @@ Mobilní prohlížeč zobrazí samostatné záložky **Chat**, **Kostky** a **Be
 odpovědi, opakování zpráv, barvu, dobu zobrazení a trvale připnuté otázky.
 Záložka **Kostky** obsahuje bonusy, výhodu a nevýhodu, iniciativu, presety hodů
 a útoků a místní historii. Zprávy a výsledky hodů se sdílejí s místností
-Owlbear Rodeo. Přirozená 1 a 20 mají animaci a zvuk. Příkaz `/typico` se
-přenáší mezi telefonem a Owlbearem. Přehrávání zvuků závisí na oprávnění
-prohlížeče. Odesílatel z telefonu je označený příponou `(mobil)`.
+Owlbear Rodeo. Mobilní verze je bez zvuku. Přirozená 1 a 20 se zobrazují jako
+animace. Externí hry se na mobilu otevírají odkazem v samostatné záložce.
+Odesílatel z telefonu je označený příponou `(mobil)`.
 
 V mobilním **Bestiáři** lze importovat JSON z desktopového Bestiáře i z Almanacu
 a používat hody ze statblocku.

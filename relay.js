@@ -23,8 +23,6 @@ const pages = new Map([
   ["/critical-hit.js", ["critical-hit.js", javascript]],
   ["/gif/d20-1.gif", ["gif/d20-1.gif", "image/gif"]],
   ["/gif/d20-20.gif", ["gif/d20-20.gif", "image/gif"]],
-  ["/sounds/typico.mp3", ["sounds/typico.mp3", "audio/mpeg"]],
-  ["/sounds/typico.mov", ["sounds/typico.mov", "audio/quicktime"]],
   ["/chess-game.js", ["chess-game.js", javascript]],
   ["/vendor/chess.mjs", ["vendor/chess.mjs", javascript]],
   ["/vendor/owlbear-sdk.mjs", ["vendor/owlbear-sdk.mjs", javascript]],
@@ -48,9 +46,7 @@ const server = createServer(async (request, response) => {
     return;
   }
   const asset = pages.get(path) ??
-    (/^\/icons\/[a-z0-9-]+\.svg$/.test(path) ? [path.slice(1), "image/svg+xml"] : undefined) ??
-    (/^\/sounds\/(?:roll(?:[1-9]|1[0-3])|d20-(?:1|20))\.mp3$/.test(path)
-      ? [path.slice(1), "audio/mpeg"] : undefined);
+    (/^\/icons\/[a-z0-9-]+\.svg$/.test(path) ? [path.slice(1), "image/svg+xml"] : undefined);
   if (!asset) {
     response.writeHead(404).end();
     return;
@@ -192,23 +188,19 @@ sockets.on("connection", (socket) => {
       } else if (data.type === "d20") {
         const effect = readD20Effect(data.effect);
         if (effect) for (const guest of room.guests) send(guest, { type: "d20", effect });
-      } else if (data.type === "typico") {
-        for (const guest of room.guests) {
-          if (guest.participantId !== data.participantId) send(guest, { type: "typico" });
-        }
       }
       return;
     }
 
     const { type, requestId } = data;
-    if (!["send", "roll", "clear", "typico"].includes(type) || typeof requestId !== "string" ||
+    if (!["send", "roll", "clear"].includes(type) || typeof requestId !== "string" ||
         !/^[\da-f-]{36}$/i.test(requestId)) return;
     const draft = type === "send" ? readMobileDraft(data.draft) : undefined;
     const roll = type === "roll" ? readMobileRoll(data.roll, isGM) : undefined;
     const clear = type === "clear" && isGM;
     const now = Date.now();
     const recent = (limits.get(type) ?? []).filter((time) => now - time < 10000);
-    if ((!draft && !roll && !clear && type !== "typico") || inFlight.has(type) || recent.length >= 4 ||
+    if ((!draft && !roll && !clear) || inFlight.has(type) || recent.length >= 4 ||
         room.host.readyState !== WebSocket.OPEN) {
       send(socket, { type: "result", requestId, ok: false });
       return;

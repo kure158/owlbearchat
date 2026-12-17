@@ -4,7 +4,6 @@ export const ROLL_CHANNEL = "com.custom.screenchat.diceRoll";
 export const LOCAL_ROLL_CHANNEL = "com.custom.screenchat.localDiceRoll";
 export const D20_EFFECT_CHANNEL = "com.custom.screenchat.criticalHit";
 export const TYPICO_CHANNEL = "com.custom.screenchat.typico";
-export const LOCAL_TYPICO_CHANNEL = "com.custom.screenchat.localTypico";
 export const LAYOUT_CHANNEL = "com.custom.screenchat.layoutChanged";
 export const INVITE_PATTERN = /^(?:v1_)?[\w-]{24}$/;
 export const HOST_KEY_PATTERN = /^[0-9a-f]{64}$/;

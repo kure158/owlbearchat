@@ -1,6 +1,6 @@
 import {
-  D20_EFFECT_CHANNEL, HOST_UNAVAILABLE, INVITE_PATTERN, INVITE_REVOKED, ROLL_CHANNEL, TYPICO_CHANNEL
-} from "./mobile-protocol.js?v=0.12.38";
+  D20_EFFECT_CHANNEL, HOST_UNAVAILABLE, INVITE_PATTERN, INVITE_REVOKED, ROLL_CHANNEL
+} from "./mobile-protocol.js?v=0.12.39";
 
 const DEFAULT_PLAYER_COLOR = "#ffdb57";
 
@@ -84,8 +84,6 @@ export function mobileClient(metadataKey) {
         receive(ROLL_CHANNEL, event.roll);
       } else if (event?.type === "d20" && joined) {
         receive(D20_EFFECT_CHANNEL, event.effect);
-      } else if (event?.type === "typico" && joined) {
-        receive(TYPICO_CHANNEL, null);
       }
     });
     connection.addEventListener("close", ({ code }) => {
@@ -187,7 +185,6 @@ export function mobileClient(metadataKey) {
       },
       async sendMessage(channel, data, { destination } = {}) {
         if (destination === "REMOTE" && channel === ROLL_CHANNEL) await send("roll", { roll: data });
-        else if (destination === "REMOTE" && channel === TYPICO_CHANNEL) await send("typico", {});
         else if (destination === "LOCAL") receive(channel, data);
       }
     },
