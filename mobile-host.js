@@ -2,7 +2,6 @@ import {
   HOST_KEY_PATTERN, HOST_REPLACED, INVITE_PATTERN, INVITE_REVOKED, LOCAL_ROLL_CHANNEL, ROLL_CHANNEL,
   readMobileDraft, readMobileRoll
 } from "./mobile-protocol.js";
-import { announceRollSound } from "./roll-sound.js?v=0.12.32";
 
 const CONTROL_CHANNEL = "com.custom.screenchat.mobileControl";
 const STATE_CHANNEL = "com.custom.screenchat.mobileState";
@@ -222,7 +221,6 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
             ok = true;
           } else if (roll && markRoll(roll.id)) {
             const event = { ...roll, sender, sentAt: Date.now() };
-            announceRollSound(OBR).catch(console.error);
             await OBR.broadcast.sendMessage(ROLL_CHANNEL, event, { destination: "ALL" });
             if (isConnected()) socket.send(JSON.stringify({ type: "roll", roll: event, participantId }));
             ok = true;

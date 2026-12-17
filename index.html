@@ -1057,7 +1057,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.33</p>
+      <p class="app-version">Verze 0.12.35</p>
       </div>
     </div>
   </section>
@@ -1131,12 +1131,11 @@
   </aside>
 
   <script type="module">
-    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.33";
+    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.35";
     import { listenForCriticalHits } from "./critical-hit.js?v=0.12.33";
-    import { listenForRollSounds } from "./roll-sound.js?v=0.12.32";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.33";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.35";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
-    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.32";
+    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.34";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT } from "./mobile-protocol.js";
     import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.33";
 
@@ -1152,7 +1151,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.33";
+    const APP_VERSION = "0.12.35";
     const TYPICO_CHANNEL = "com.custom.screenchat.typico";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
@@ -1765,10 +1764,7 @@
     }
 
     async function initBackground() {
-      if (!mobile) {
-        listenForCriticalHits(OBR);
-        listenForRollSounds(OBR);
-      }
+      if (!mobile) listenForCriticalHits(OBR);
       OBR.broadcast.onMessage(TYPICO_CHANNEL, () => {
         playTypico().catch((error) => {
           console.error(error);

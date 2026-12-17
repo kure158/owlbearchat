@@ -1,4 +1,4 @@
-import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js?v=0.12.33";
+import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js?v=0.12.35";
 import { announceCriticalHit } from "./critical-hit.js?v=0.12.33";
 import { loadSpell, searchSpells } from "./spell-catalog.js?v=0.12.24";
 import { appendSpellText, isSpellLinkTag } from "./spell-links.js?v=0.12.25";
