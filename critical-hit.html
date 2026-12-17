@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kritický zásah</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: transparent; color-scheme: only light; pointer-events: none; }
+    body { display: grid; place-items: center; }
+    img { width: min(299px, 85vw); height: auto; max-height: 85vh; object-fit: contain; }
+  </style>
+</head>
+<body>
+  <img alt="Kritický zásah!" width="299" height="167" hidden>
+  <script type="module">
+    import OBR from "./vendor/owlbear-sdk.mjs";
+
+    const id = new URLSearchParams(location.search).get("id");
+    const image = document.querySelector("img");
+    const audio = new Audio();
+    audio.volume = 0.3;
+
+    async function readMedia(path) {
+      const response = await fetch(path, { signal: AbortSignal.timeout(3000) });
+      if (!response.ok) throw new Error(`Efekt kritického zásahu: HTTP ${response.status}`);
+      return URL.createObjectURL(await response.blob());
+    }
+
+    if (id?.startsWith("com.custom.screenchat.criticalHit.")) OBR.onReady(async () => {
+      const [gif, sound] = await Promise.allSettled([
+        readMedia("./gif/d20-20.gif"),
+        readMedia("./sounds/d20-20.mp3")
+      ]);
+      if (gif.status === "fulfilled") {
+        image.src = gif.value;
+        image.hidden = false;
+        setTimeout(() => { image.hidden = true; }, 3000);
+      }
+      if (sound.status === "fulfilled") {
+        audio.src = sound.value;
+        audio.play().catch(console.error);
+      }
+      setTimeout(async () => {
+        if (gif.status === "fulfilled") URL.revokeObjectURL(gif.value);
+        if (sound.status === "fulfilled") URL.revokeObjectURL(sound.value);
+        await OBR.modal.close(id).catch(console.error);
+      }, 4500);
+    });
+  </script>
+</body>
+</html>

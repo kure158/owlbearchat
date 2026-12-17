@@ -1,4 +1,5 @@
 import { LOCAL_ROLL_CHANNEL, ROLL_CHANNEL } from "./mobile-protocol.js";
+import { announceRollSound } from "./roll-sound.js?v=0.12.32";
 
 const SIDES = [4, 6, 8, 10, 12, 20];
 const MAX_DICE = 100;
@@ -196,6 +197,7 @@ export function recordDiceHistory(playerId, rows) {
 export function createDiceAnnouncer(OBR, mobile = false) {
   let localNotices = Promise.resolve();
   return async (results, initiative = false) => {
+    if (!mobile) announceRollSound(OBR).catch(console.error);
     const sender = await OBR.player.getName();
     const event = {
       id: crypto.randomUUID(), sentAt: Date.now(),
@@ -294,6 +296,7 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
       latest.hidden = false;
       say(rows.length === 1 ? "" : `Iniciativa: ${rows.length} hodů`);
       const privateBatch = isGM && initiative && results.length > 1;
+      if (privateBatch && !mobile) announceRollSound(OBR).catch(console.error);
       const tasks = [privateBatch ? Promise.resolve() : announce(results, initiative)];
       if (initiative && isGM) {
         const values = results.map(({ groups }) => groups[0].values[0]);
