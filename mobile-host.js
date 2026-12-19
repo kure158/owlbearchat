@@ -3,7 +3,7 @@ import {
   LOCAL_ROLL_CHANNEL, ROLL_CHANNEL,
   readD20Effect, readMobileDraft, readMobileRoll
 } from "./mobile-protocol.js?v=0.12.39";
-import { announceD20Effect } from "./critical-hit.js?v=0.12.39";
+import { announceD20Effect } from "./critical-hit.js?v=0.12.47";
 
 const CONTROL_CHANNEL = "com.custom.screenchat.mobileControl";
 const STATE_CHANNEL = "com.custom.screenchat.mobileState";

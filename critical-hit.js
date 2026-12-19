@@ -1,3 +1,4 @@
+import { createId, withBrowserLock } from "./browser-compat.js?v=0.12.47";
 import { D20_EFFECT_CHANNEL, readD20Effect } from "./mobile-protocol.js?v=0.12.39";
 
 const MODAL_LAYER = "com.custom.screenchat.modalLayer";
@@ -7,13 +8,12 @@ export async function openRegularModal(OBR, options, { ifAvailable = false } = {
     await OBR.modal.open(options);
     return true;
   };
-  if (!navigator.locks) return open();
-  return navigator.locks.request(MODAL_LAYER, { mode: "shared", ifAvailable },
-    (lock) => lock ? open() : false);
+  return withBrowserLock(MODAL_LAYER, (lock) => lock === null ? false : open(),
+    { mode: "shared", ifAvailable });
 }
 
 export function announceD20Effect(OBR, face) {
-  const id = crypto.randomUUID();
+  const id = createId();
   return OBR.broadcast.sendMessage(D20_EFFECT_CHANNEL, face === 20 ? id : { id, face }, { destination: "ALL" });
 }
 
@@ -27,7 +27,7 @@ export function listenForD20Effects(OBR) {
     const id = `${D20_EFFECT_CHANNEL}.${effect.id}`;
     try {
       const open = () => showD20Effect(OBR, id, effect.face);
-      await (navigator.locks ? navigator.locks.request(MODAL_LAYER, open) : open());
+      await withBrowserLock(MODAL_LAYER, open);
     } catch (error) {
       console.error(error);
     }
@@ -38,7 +38,7 @@ async function showD20Effect(OBR, id, face) {
   const url = new URL("critical-hit.html", import.meta.url);
   url.searchParams.set("id", id);
   url.searchParams.set("face", String(face));
-  url.searchParams.set("v", "0.12.39");
+  url.searchParams.set("v", "0.12.47");
   const windowApi = OBR.modal ?? OBR.popover;
   const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(id);
   let timeout;

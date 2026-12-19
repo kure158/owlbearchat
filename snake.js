@@ -1,3 +1,4 @@
+import { createId, withBrowserLock } from "./browser-compat.js?v=0.12.47";
 const SIZE = 18;
 const START_TICK_MS = 1000 / 12;
 const SPEED_RAMP_MS = 3 * 60 * 1000;
@@ -58,7 +59,7 @@ export async function submitSnakeScore(OBR, score, announce) {
     const name = await OBR.player.getName();
     const metadata = await OBR.room.getMetadata();
     const previousBest = snakeLeaderboard(metadata)[0]?.score ?? 0;
-    const entry = { id: crypto.randomUUID(), name, score, at: Date.now() };
+    const entry = { id: createId(), name, score, at: Date.now() };
     const scores = bestThree([...readScores(metadata[key]), entry]);
     if (!scores.includes(entry)) return snakeLeaderboard(metadata);
     await OBR.room.setMetadata({ [key]: scores });
@@ -66,7 +67,7 @@ export async function submitSnakeScore(OBR, score, announce) {
     if (score > previousBest && leaderboard[0]?.id === entry.id) await announce(entry);
     return leaderboard;
   };
-  return navigator.locks ? navigator.locks.request(`${OBR.room.id}.${key}`, submit) : submit();
+  return withBrowserLock(`${OBR.room.id}.${key}`, submit);
 }
 
 export function initSnake({ content, submit, readLeaderboard, watchLeaderboard, resume }) {
@@ -171,8 +172,8 @@ export function initSnake({ content, submit, readLeaderboard, watchLeaderboard, 
       return;
     }
     const lower = event.key.toLowerCase();
-    const key = Object.hasOwn(LETTERS, lower) ? LETTERS[lower] : event.key;
-    const direction = Object.hasOwn(DIRECTIONS, key) ? DIRECTIONS[key] : undefined;
+    const key = Object.prototype.hasOwnProperty.call(LETTERS, lower) ? LETTERS[lower] : event.key;
+    const direction = Object.prototype.hasOwnProperty.call(DIRECTIONS, key) ? DIRECTIONS[key] : undefined;
     if (!direction || state.ended) return;
     event.preventDefault();
     if (!running && !event.repeat) play(direction);

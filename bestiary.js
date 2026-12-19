@@ -1,6 +1,7 @@
-import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js?v=0.12.39";
-import { announceD20Effect } from "./critical-hit.js?v=0.12.39";
-import { loadSpell, searchSpells } from "./spell-catalog.js?v=0.12.24";
+import { createId, timeoutSignal } from "./browser-compat.js?v=0.12.47";
+import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js?v=0.12.47";
+import { announceD20Effect } from "./critical-hit.js?v=0.12.47";
+import { loadSpell, searchSpells } from "./spell-catalog.js?v=0.12.47";
 import { appendSpellText, isSpellLinkTag } from "./spell-links.js?v=0.12.25";
 
 const DATA_ROOT = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/";
@@ -103,14 +104,14 @@ function saveCreature(key, creature) {
   const library = readLibrary(key);
   if (library.some((entry) => sameOriginal(entry, creature))) return undefined;
   const saved = { ...creature, sections: groupedActionSections(creature.sections) };
-  if (library.some(({ id }) => id === creature.id)) saved.id = `${creature.id}:${crypto.randomUUID()}`;
+  if (library.some(({ id }) => id === creature.id)) saved.id = `${creature.id}:${createId()}`;
   localStorage.setItem(key, JSON.stringify([...library, saved]));
   return saved;
 }
 
 function fetchData(path) {
   if (!fileCache.has(path)) {
-    const request = fetch(DATA_ROOT + path, { signal: AbortSignal.timeout(10000) }).then((response) => {
+    const request = fetch(DATA_ROOT + path, { signal: timeoutSignal(10000) }).then((response) => {
       if (!response.ok) throw new Error(`5etools: HTTP ${response.status}`);
       return response.json();
     }).catch((error) => {
@@ -443,7 +444,7 @@ export function fromAlmanac(raw) {
     pb: raw.proficiency_bonus, initiative: raw.initiative, equipment: raw.equipment, ...sections
   });
   const slug = typeof raw.slug === "string" && /^[\w-]{1,160}$/.test(raw.slug) ? raw.slug : "";
-  statblock.id = `almanac:${slug || crypto.randomUUID()}`;
+  statblock.id = `almanac:${slug || createId()}`;
   statblock.source = raw.source ? `Almanac · ${raw.source}` : "Almanac";
   statblock.facts.push(["Zdroj", statblock.source]);
   statblock.almanacSlug = slug;
@@ -505,7 +506,7 @@ async function fromGrimoireToken(token, entries) {
     if (saved) creature = saved;
     else {
       try {
-        const response = await fetch(ALMANAC_API + encodeURIComponent(slug), { signal: AbortSignal.timeout(6000) });
+        const response = await fetch(ALMANAC_API + encodeURIComponent(slug), { signal: timeoutSignal(6000) });
         if (response.ok) creature = fromAlmanac(await response.json());
       } catch {
         // A private or unavailable sheet still exposes the tracker values stored on the token.
@@ -614,7 +615,7 @@ export function customStatblock(form, spells = []) {
   }
   const description = String(form.get("description") ?? "").trim();
   const creature = normalizeStatblock({ name, ac: [ac], hp: { average: hp }, ...stats });
-  creature.id = `custom:${crypto.randomUUID()}`;
+  creature.id = `custom:${createId()}`;
   creature.facts.push(["Rychlost", String(form.get("speed") ?? "")], ["Zdroj", "Vlastní příšera"]);
   const facts = new Map(creature.facts);
   for (const label of CREATE_FACTS) {
@@ -906,7 +907,7 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
   const rotationSummary = get("spell-library-rotation-summary");
   const filterLabels = { action: "Akce", bonus: "Bonus", reaction: "Reakce" };
   for (let level = 0; level <= 9; level++) filterLabels[`lvl:${level}`] = level === 0 ? "Cantrip" : `LVL ${level}`;
-  let filter = Object.hasOwn(filterLabels, params.get("castingFilter")) ? params.get("castingFilter") : "";
+  let filter = Object.prototype.hasOwnProperty.call(filterLabels, params.get("castingFilter")) ? params.get("castingFilter") : "";
   let filterTimer;
   const updateRotationSummary = () => {
     const counts = new Map();
@@ -1100,7 +1101,7 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
       const link = spell.entry.lines.find((line) => line.startsWith("https://5e.tools/spells.html#"));
       if (link && (!spell.entry.castingTime || !Number.isInteger(spell.entry.spellLevel))) {
         const hash = link.split("#")[1];
-        loadSpell(hash.split("_").at(-1), hash, spell.entry.label).then((record) => {
+        loadSpell(hash.split("_").slice(-1)[0], hash, spell.entry.label).then((record) => {
           if (tile.isConnected) {
             indicators({ ...spell.entry, ...spellRules(record) });
             applyFilter();
@@ -1416,7 +1417,7 @@ function saveEditedCreature(key, original, updated) {
 const EDITOR_CHANNEL = "screenchat-bestiary-editor";
 
 function openBrowserEditor(params, initial, save, onSaved) {
-  const token = crypto.randomUUID();
+  const token = createId();
   const url = new URL(location.href);
   url.search = new URLSearchParams({ mode: "bestiary", standalone: "1", edit: "1",
     creature: params.get("creature"), session: token, v: params.get("v") ?? "" });
@@ -1634,7 +1635,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
           columns.push([]);
           used = 0;
         }
-        columns.at(-1).push(row);
+        columns.slice(-1)[0].push(row);
         used += heights[index];
       }
       return columns;
@@ -1784,8 +1785,8 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     tab.addEventListener("click", () => selectPage(tab.dataset.creaturePage));
     tab.addEventListener("keydown", (event) => {
       const next = {
-        ArrowLeft: pages.at(index - 1), ArrowRight: pages[(index + 1) % pages.length],
-        Home: pages[0], End: pages.at(-1)
+        ArrowLeft: pages[(index + pages.length - 1) % pages.length], ArrowRight: pages[(index + 1) % pages.length],
+        Home: pages[0], End: pages.slice(-1)[0]
       }[event.key];
       if (!next) return;
       event.preventDefault();
@@ -2205,10 +2206,10 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
 
     const addRoll = (parent, roll, caption = `${roll.label} ${roll.formula}`, isAction = false, afterRoll, canDoubleDice = true) => {
       used.add(roll);
-      if (!roll.formula && /^-+$/.test(roll.label.split(" · ").at(-1))) {
+      if (!roll.formula && /^-+$/.test(roll.label.split(" · ").slice(-1)[0])) {
         const gap = document.createElement("span");
         gap.className = "creature-roll-gap";
-        gap.style.width = `${roll.label.split(" · ").at(-1).length * 3}px`;
+        gap.style.width = `${roll.label.split(" · ").slice(-1)[0].length * 3}px`;
         gap.setAttribute("aria-hidden", "true");
         parent.append(gap);
         return;
@@ -2216,7 +2217,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       const target = isAction ? document.createElement("span") : parent;
       const control = button(target, caption, () => {
         closeRoll();
-        const healing = /(?:heal(?:ing)?|léčení|uzdravení)/i.test(roll.label.split(" · ").at(-1));
+        const healing = /(?:heal(?:ing)?|léčení|uzdravení)/i.test(roll.label.split(" · ").slice(-1)[0]);
         performRoll(roll.formula, roll.label, "", isAction, canDoubleDice && !healing);
         afterRoll?.();
       });
@@ -2308,7 +2309,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       const page = section === "Bonusové akce" ? "bonus" : "actions";
       const restoresHitPoints = entry.lines.some((line) => /\bregains?\b[^.!?]*\bhit points\b/i.test(line));
       const addTileRoll = (roll, caption, afterRoll) => {
-        const damage = /(?:zranění|damage)/i.test(roll.label.split(" · ").at(-1));
+        const damage = /(?:zranění|damage)/i.test(roll.label.split(" · ").slice(-1)[0]);
         addRoll(row, roll, caption, true, afterRoll, !restoresHitPoints || damage);
       };
       const link = entry.lines.find((line) => line.startsWith("https://5e.tools/spells.html#"));
@@ -2351,7 +2352,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         indicator.hidden = !upcast || scalesRoll;
         up.hidden = down.hidden = !scalesRoll;
         controls.title = slotScaling?.text ?? "";
-        up.disabled = selectedSlot >= slots.at(-1);
+        up.disabled = selectedSlot >= slots.slice(-1)[0];
         down.disabled = selectedSlot <= lowestSlot;
         meta.textContent = spell ? spellTileMeta(selectedSlot) : entry.actionKind ?? section;
 
@@ -2368,7 +2369,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
           }
           if (tierDice) {
             const parsed = scalableDice(roll.formula);
-            const visible = level === undefined ? tiers : [tiers.findLast(([threshold]) => threshold <= level) ?? tiers[0]];
+            const visible = level === undefined ? tiers : [tiers.slice().reverse().find(([threshold]) => threshold <= level) ?? tiers[0]];
             for (const [threshold, tier] of visible) {
               const [[die, count]] = tier.dice;
               const formula = diceFormula(die, count, parsed.bonus);
@@ -2407,7 +2408,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       update();
       if (!link || entry.castingTime && Number.isInteger(entry.spellLevel)) return;
       const hash = link.slice(link.indexOf("#") + 1);
-      loadSpell(hash.split("_").at(-1), hash, label).then((record) => {
+      loadSpell(hash.split("_").slice(-1)[0], hash, label).then((record) => {
         if (!block.isConnected) return;
         const standard = spellRules(record);
         rules = { ...rules, ...standard };
@@ -2659,7 +2660,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     checkboxList.className = "creature-checkbox-editor";
     profile.append(checkboxList);
     const checkboxRows = [];
-    const appendCheckboxGroup = (group = { id: crypto.randomUUID(), name: "", count: 1 }) => {
+    const appendCheckboxGroup = (group = { id: createId(), name: "", count: 1 }) => {
       const row = document.createElement("div");
       row.className = "creature-checkbox-editor-row";
       const name = field(row, "Název políček", group.name);
@@ -3103,7 +3104,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     const stats = Object.fromEntries(ABILITIES.map((ability) => [ability, 10]));
     creature = editorState?.base ?? {
       ...normalizeStatblock({ name: "", ac: [10], hp: { average: 1 }, speed: { walk: 30 }, ...stats }),
-      id: `custom:${crypto.randomUUID()}`, facts: [
+      id: `custom:${createId()}`, facts: [
         ["AC", "10"], ["HP", "1"], ["Rychlost", "walk 30 ft."], ["Zdroj", "Vlastní příšera"]
       ]
     };

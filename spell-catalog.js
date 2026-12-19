@@ -1,3 +1,4 @@
+import { timeoutSignal } from "./browser-compat.js?v=0.12.47";
 const OFFICIAL = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/spells/";
 const SUPPLEMENTS = "https://raw.githubusercontent.com/TheGiddyLimit/homebrew/master/collection/";
 const PACKS = {
@@ -13,7 +14,7 @@ const normalize = (text) => text.normalize("NFKD").toLowerCase().replace(/[^a-z0
 
 function readJson(url) {
   if (!requests.has(url)) {
-    requests.set(url, fetch(url, { signal: AbortSignal.timeout(10000) }).then((response) => {
+    requests.set(url, fetch(url, { signal: timeoutSignal(10000) }).then((response) => {
       if (!response.ok) throw new Error(`Katalog kouzel: HTTP ${response.status}`);
       return response.json();
     }).catch((error) => {

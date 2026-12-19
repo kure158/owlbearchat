@@ -79,8 +79,9 @@
     </main>
   </div>
   <script type="module">
-    import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.33";
-    import { searchSpells } from "./spell-catalog.js?v=0.12.24";
+    import { createId } from "./browser-compat.js?v=0.12.47";
+    import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.47";
+    import { searchSpells } from "./spell-catalog.js?v=0.12.47";
     import { appendSpellText } from "./spell-links.js?v=0.12.25";
     const params = new URLSearchParams(location.search);
     const mobile = params.get("mobile") === "1" && window.parent !== window;
@@ -160,7 +161,7 @@
         async commit({ left, top }, bounds, preview) {
           busy = true;
           try {
-            const nextId = `com.custom.screenchat.spell.${crypto.randomUUID()}`;
+            const nextId = `com.custom.screenchat.spell.${createId()}`;
             const url = new URL(location.href);
             url.searchParams.delete("dragPreview");
             for (const [key, value] of Object.entries({

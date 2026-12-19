@@ -1175,7 +1175,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.46</p>
+      <p class="app-version">Verze 0.12.47</p>
       </div>
     </div>
   </section>
@@ -1249,13 +1249,14 @@
   </aside>
 
   <script type="module">
-    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.39";
-    import { listenForD20Effects } from "./critical-hit.js?v=0.12.39";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.46";
-    import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
-    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.39";
+    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.47";
+    import { listenForD20Effects } from "./critical-hit.js?v=0.12.47";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.47";
+    import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js?v=0.12.47";
+    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.47";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js?v=0.12.39";
-    import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.33";
+    import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.47";
+    import { createId, withBrowserLock } from "./browser-compat.js?v=0.12.47";
 
     const META_KEY = "com.custom.screenchat.activeMessages";
     const SPELL_MOVE_CHANNEL = "com.custom.screenchat.spellMove";
@@ -1269,7 +1270,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.46";
+    const APP_VERSION = "0.12.47";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const SPELL_LIBRARY_WINDOW_PREFIX = "com.custom.screenchat.spellLibrary.";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
@@ -1306,11 +1307,11 @@
     const detachedEditor = mode === "bestiary" && urlParams.get("standalone") === "1";
     const mobileWindow = urlParams.get("mobile") === "1" && window.parent !== window;
     const mobile = !detachedEditor && (mobileWindow || (window.parent === window && window.location.pathname === "/"));
-    const floatingTab = !mobile && Object.hasOwn(WORKSPACE_TABS, mode) ? mode.slice(4) : null;
+    const floatingTab = !mobile && Object.prototype.hasOwnProperty.call(WORKSPACE_TABS, mode) ? mode.slice(4) : null;
     if (mobile) document.documentElement.classList.add(mobileWindow ? "mobile-window" : "mobile-main");
     if (mobile && !mobileWindow) document.getElementById("mobile-entry").hidden = false;
     const OBR = detachedEditor ? null : mobileWindow ? window.parent.screenChatMobile
-      : mobile ? (await import("./mobile.js?v=0.12.39")).mobileClient(META_KEY)
+      : mobile ? (await import("./mobile.js?v=0.12.47")).mobileClient(META_KEY)
       : (await import("./vendor/owlbear-sdk.mjs")).default;
 
     if (mode === "overlay" || mode === "background") {
@@ -1341,7 +1342,7 @@
       document.getElementById("spell-library-window").hidden = false;
     }
     const gameKey = urlParams.get("game");
-    const game = mode === "game" && Object.hasOwn(GAMES, gameKey) ? GAMES[gameKey] : null;
+    const game = mode === "game" && Object.prototype.hasOwnProperty.call(GAMES, gameKey) ? GAMES[gameKey] : null;
     if (game) {
       document.documentElement.classList.add("game-window");
       document.getElementById("popover-ui").style.display = "none";
@@ -1380,7 +1381,7 @@
         initBestiaryWindow(OBR, urlParams, {
           mobile, id,
           openSpellLibrary: mobile ? undefined : async (creature) => {
-            const instance = crypto.randomUUID();
+            const instance = createId();
             sessionStorage.setItem(SPELL_LIBRARY_WINDOW_PREFIX + instance, JSON.stringify(creature));
             const [vw, vh] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
             const width = Math.min(520, Math.max(1, vw - 32));
@@ -1619,16 +1620,14 @@
     }
 
     function updateRoomMessages(update) {
-      return navigator.locks
-        ? navigator.locks.request(`${META_KEY}.${OBR.room.id}`, update)
-        : update();
+      return withBrowserLock(`${META_KEY}.${OBR.room.id}`, update);
     }
 
     async function publishMessage(message, isConnected = () => true) {
       return updateRoomMessages(async () => {
         const metadata = await OBR.room.getMetadata();
         if (!isConnected()) throw new Error("Chat connection closed");
-        const item = { ...message, id: crypto.randomUUID(), deliveredAt: Date.now() };
+        const item = { ...message, id: createId(), deliveredAt: Date.now() };
         await OBR.room.setMetadata({ [META_KEY]: [...activeMessages(metadata), item] });
         return item;
       });
@@ -1666,7 +1665,7 @@
         OBR.viewport.getWidth(),
         OBR.viewport.getHeight()
       ]);
-      const workspace = Object.hasOwn(WORKSPACE_TABS, mode);
+      const workspace = Object.prototype.hasOwnProperty.call(WORKSPACE_TABS, mode);
       const width = Math.min(mode === "bestiary" ? 520 : workspace ? 440 : 360, Math.max(1, viewportWidth - 32));
       const preferredHeight = { settings: mobile ? 380 : 300, bestiary: 320, snake: 485 }[mode] ?? (workspace ? 420 : 260);
       const initialHeight = mode === "bestiary"
@@ -1677,7 +1676,7 @@
         : (viewportHeight - initialHeight) / 2;
       const height = mode === "bestiary"
         ? bestiaryWindowHeight(viewportHeight, top, initialHeight) : initialHeight;
-      const instance = mode === "bestiary" && (draft.creature || draft.create) ? crypto.randomUUID() : null;
+      const instance = mode === "bestiary" && (draft.creature || draft.create) ? createId() : null;
       await OBR.popover.open(panelWindowOptions(
         mode, width, height, (viewportWidth - width) / 2, top,
         mode === "bestiary" ? { ...draft, expandedHeight: height, ...(instance ? { instance } : {}) } : draft,
@@ -1835,12 +1834,12 @@
     }
 
     async function initSnakeWindow() {
-      const { initSnake, submitSnakeScore, snakeLeaderboard } = await import("./snake.js?v=0.12.20");
+      const { initSnake, submitSnakeScore, snakeLeaderboard } = await import("./snake.js?v=0.12.47");
       const shell = document.getElementById("snake-ui");
       const content = document.getElementById("snake-content");
       const id = PANEL_IDS.snake;
       const key = `screenchat.snakeDraft.${OBR.room.id}`;
-      const resume = urlParams.get("resume") === "1" ? readStorage(key, null, sessionStorage) : null;
+      const resume = urlParams.get("resume") === "1" ? readStorage(key, null, "sessionStorage") : null;
       const snapshot = initSnake({
         content, resume,
         readLeaderboard: async () => snakeLeaderboard(await OBR.room.getMetadata()),
@@ -1867,9 +1866,9 @@
       if (!receivedUpdate) onChange(metadata);
     }
 
-    function readStorage(key, fallback, storage) {
+    function readStorage(key, fallback, storageName = "localStorage") {
       try {
-        return JSON.parse((storage ?? localStorage).getItem(key)) ?? fallback;
+        return JSON.parse(window[storageName].getItem(key)) ?? fallback;
       } catch {
         return fallback;
       }
@@ -2084,7 +2083,7 @@
       const offset = spellWindowOffset * 24;
       const left = Math.min((viewportWidth - width) / 2 + offset, (viewportWidth - width) - 16);
       const top = Math.min((viewportHeight - height) / 2 + offset, (viewportHeight - height) - 16);
-      const id = `com.custom.screenchat.spell.${crypto.randomUUID()}`;
+      const id = `com.custom.screenchat.spell.${createId()}`;
       const url = new URL("spell.html", window.location.href);
       url.search = new URLSearchParams({ q: query, id, left, top, height, v: APP_VERSION });
       await OBR.popover.open({
@@ -2216,7 +2215,7 @@
       });
       const settings = Object.fromEntries(Object.keys(DEFAULT_LAYOUT)
         .map((key) => [key, document.getElementById(
-          `${key}-${Object.hasOwn(DIMENSION_LIMITS, key) ? "range" : "select"}`
+          `${key}-${Object.prototype.hasOwnProperty.call(DIMENSION_LIMITS, key) ? "range" : "select"}`
         )]));
 
       let savedLayout = normalizeLayout(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT));
@@ -2372,7 +2371,12 @@
       OBR.player.onChange((player) => updatePlayerColor(player.color));
 
       const historyKey = `screenchat.sessionHistory.${JSON.stringify([OBR.room.id, playerId])}`;
-      const history = mobile ? [] : readStorage(historyKey, [], sessionStorage);
+      const readHistory = () => {
+        const saved = readStorage(historyKey, [], "sessionStorage");
+        return Array.isArray(saved) ? saved.filter((item) =>
+          typeof item?.id === "string" && typeof item.text === "string") : [];
+      };
+      const history = mobile ? [] : readHistory();
       const seenIds = new Set(history.map(({ id }) => id));
       const saveHistory = () => {
         if (mobile) return;
@@ -2418,7 +2422,7 @@
             ArrowLeft: tabs[(index - 1 + tabs.length) % tabs.length],
             ArrowRight: tabs[(index + 1) % tabs.length],
             Home: tabs[0],
-            End: tabs.at(-1)
+            End: tabs.slice(-1)[0]
           }[event.key];
           if (!next) return;
           event.preventDefault();
@@ -2695,7 +2699,15 @@
           const question = questionButton.getAttribute("aria-pressed") === "true";
           const dispatch = async () => {
             const now = Date.now();
-            const limits = readStorage(sendLimitKey, sendLimits);
+            const storedLimits = readStorage(sendLimitKey, sendLimits);
+            const limits = {
+              timestamps: Array.isArray(storedLimits?.timestamps)
+                ? storedLimits.timestamps.filter(Number.isFinite) : sendLimits.timestamps,
+              historyStreak: Number.isInteger(storedLimits?.historyStreak)
+                ? Math.max(0, storedLimits.historyStreak) : sendLimits.historyStreak,
+              lastSentAt: Number.isFinite(storedLimits?.lastSentAt) ? storedLimits.lastSentAt : sendLimits.lastSentAt,
+              textLimitUntil: Number.isFinite(storedLimits?.textLimitUntil) ? storedLimits.textLimitUntil : sendLimits.textLimitUntil
+            };
             const timestamps = limits.timestamps.filter((time) => time > now - SEND_WINDOW_MS);
             if (!fromInput && limits.historyStreak >= MAX_HISTORY_SENDS) {
               showStatus("Z historie lze odeslat nejvýše 3 zprávy po sobě. Napiš a odešli novou zprávu.");
@@ -2742,11 +2754,7 @@
             if (fromInput && input.value === draft.text) clearInput();
             rememberMessages([item]);
           };
-          if (navigator.locks) {
-            await navigator.locks.request(sendLimitKey, dispatch);
-          } else {
-            await dispatch();
-          }
+          await withBrowserLock(sendLimitKey, dispatch);
         } catch (error) {
           console.error(error);
           showStatus("Zprávu se nepodařilo odeslat.");
@@ -2781,8 +2789,9 @@
 
       if (!mobile) {
         window.addEventListener("storage", (event) => {
-          if (event.key !== historyKey || event.storageArea !== sessionStorage) return;
-          const shared = readStorage(historyKey, [], sessionStorage);
+          if (event.key !== historyKey) return;
+          try { if (event.storageArea !== window.sessionStorage) return; } catch { return; }
+          const shared = readHistory();
           history.length = 0;
           for (const item of shared) {
             history.push(item);

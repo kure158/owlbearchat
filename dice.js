@@ -1,6 +1,7 @@
+import { createId } from "./browser-compat.js?v=0.12.47";
 import { LOCAL_ROLL_CHANNEL, ROLL_CHANNEL } from "./mobile-protocol.js?v=0.12.39";
 import { playRollSound } from "./roll-sound.js?v=0.12.34";
-import { announceD20Effect, openRegularModal } from "./critical-hit.js?v=0.12.39";
+import { announceD20Effect, openRegularModal } from "./critical-hit.js?v=0.12.47";
 
 const SIDES = [4, 6, 8, 10, 12, 20];
 const MAX_DICE = 100;
@@ -201,7 +202,7 @@ export function createDiceAnnouncer(OBR, mobile = false) {
     if (!mobile) playRollSound().catch(console.error);
     const sender = await OBR.player.getName();
     const event = {
-      id: crypto.randomUUID(), sentAt: Date.now(),
+      id: createId(), sentAt: Date.now(),
       sender, senderId: OBR.player.id, initiative, totals: results.map(({ total }) => total),
       animations: results.map(animationForRoll),
       ...(mobile && d20Faces.length ? { d20Faces } : {})
@@ -294,7 +295,7 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
       say("");
       history = [...rows.slice().reverse(), ...history].slice(0, 100);
       renderHistory();
-      renderResult(latest, rows.at(-1));
+      renderResult(latest, rows.slice(-1)[0]);
       latest.hidden = false;
       say(rows.length === 1 ? "" : `Iniciativa: ${rows.length} hodů`);
       const privateBatch = isGM && initiative && results.length > 1;
@@ -473,7 +474,7 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
     try {
       if (!name) throw new Error("Zadej název presetu.");
       parseDiceFormula(formula);
-      if (updatePresets([...presets, { id: crypto.randomUUID(), name, formula, type: get("preset-type").value }])) {
+      if (updatePresets([...presets, { id: createId(), name, formula, type: get("preset-type").value }])) {
         event.currentTarget.reset();
         say("Preset uložen.");
       }
@@ -501,7 +502,7 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
 async function openDiceWindow(OBR, mode, params) {
   const initiative = mode === "initiative";
   if (!initiative && OBR.modal) {
-    const id = `${TOAST_ID}.${crypto.randomUUID()}`;
+    const id = `${TOAST_ID}.${createId()}`;
     const url = new URL("roll.html", window.location.href);
     url.search = new URLSearchParams({ mode, windowId: id, transport: "modal", position: rollPosition(), ...params });
     await openRegularModal(OBR, {
@@ -515,7 +516,7 @@ async function openDiceWindow(OBR, mode, params) {
   const width = Math.min(initiative ? 320 : 260, Math.max(1, viewportWidth - 2 * gap));
   const height = Math.min(initiative ? 62 + params.rolls.split(",").length * 28 : 108,
     Math.max(1, viewportHeight - 2 * gap));
-  const id = initiative ? DICE_INITIATIVE_ID : `${TOAST_ID}.${crypto.randomUUID()}`;
+  const id = initiative ? DICE_INITIATIVE_ID : `${TOAST_ID}.${createId()}`;
   const position = initiative ? "top-right" : rollPosition();
   const [vertical, horizontal] = position.split("-");
   const left = horizontal === "left" ? gap : horizontal === "right" ? viewportWidth - width - gap : (viewportWidth - width) / 2;

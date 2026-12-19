@@ -1,4 +1,5 @@
-import { openRegularModal } from "./critical-hit.js?v=0.12.33";
+import { createId } from "./browser-compat.js?v=0.12.47";
+import { openRegularModal } from "./critical-hit.js?v=0.12.47";
 
 function previewChannel(id) {
   return new BroadcastChannel(id);
@@ -51,7 +52,7 @@ function snapshot(surface) {
 
 function livePreview(OBR, surface, width, height, position) {
   if (!OBR.modal || typeof BroadcastChannel === "undefined") return;
-  const id = `com.custom.screenchat.drag.${crypto.randomUUID()}`;
+  const id = `com.custom.screenchat.drag.${createId()}`;
   const channel = previewChannel(id);
   const url = new URL("drag-preview.html", location.href);
   url.searchParams.set("id", id);

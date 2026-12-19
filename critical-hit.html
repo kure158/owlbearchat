@@ -13,6 +13,7 @@
 <body>
   <img alt="Kritický zásah!" width="299" height="167" hidden>
   <script type="module">
+    import { timeoutSignal } from "./browser-compat.js?v=0.12.47";
     const params = new URLSearchParams(location.search);
     const mobile = params.get("mobile") === "1" && window.parent !== window;
     const OBR = mobile ? window.parent.screenChatMobile : (await import("./vendor/owlbear-sdk.mjs")).default;
@@ -25,7 +26,7 @@
       image.alt = document.title;
     }
     async function readMedia(path) {
-      const response = await fetch(path, { signal: AbortSignal.timeout(3000) });
+      const response = await fetch(path, { signal: timeoutSignal(3000) });
       if (!response.ok) throw new Error(`Efekt kritického zásahu: HTTP ${response.status}`);
       return URL.createObjectURL(await response.blob());
     }

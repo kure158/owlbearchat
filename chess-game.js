@@ -1,3 +1,4 @@
+import { createId } from "./browser-compat.js?v=0.12.47";
 import { Chess } from "./vendor/chess.mjs";
 
 const CHANNEL = "com.custom.screenchat.chess";
@@ -11,7 +12,7 @@ export async function challengeChess(OBR, name) {
   const matches = players.filter((player) => player.name.toLocaleLowerCase() === name.toLocaleLowerCase());
   if (matches.length !== 1) throw new Error(matches.length ? "Více hráčů má stejné jméno." : "Hráč s tímto jménem není v místnosti.");
   const peer = matches[0].connectionId;
-  const id = crypto.randomUUID();
+  const id = createId();
   const key = pendingKey(await OBR.player.getConnectionId());
   localStorage.setItem(key, JSON.stringify({ id, peer, expires: Date.now() + 120000 }));
   await send(OBR, { type: "invite", id, to: peer });
@@ -134,7 +135,7 @@ export async function initChessWindow(OBR, params, bindFloating) {
         const local = game.history();
         const moves = remote.history();
         if (moves.length === local.length + 1 && local.every((move, index) => move === moves[index])) {
-          game.move(moves.at(-1));
+          game.move(moves.slice(-1)[0]);
           render();
         }
       } catch (error) { console.error(error); }

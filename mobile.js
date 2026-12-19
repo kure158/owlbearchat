@@ -1,3 +1,4 @@
+import { createId } from "./browser-compat.js?v=0.12.47";
 import {
   D20_EFFECT_CHANNEL, HOST_UNAVAILABLE, INVITE_PATTERN, INVITE_REVOKED, ROLL_CHANNEL
 } from "./mobile-protocol.js?v=0.12.39";
@@ -32,7 +33,7 @@ export function mobileClient(metadataKey) {
   };
   const send = async (type, content) => {
     if (!joined || socket?.readyState !== WebSocket.OPEN) throw new Error("Mobilní chat je odpojený.");
-    const requestId = crypto.randomUUID();
+    const requestId = createId();
     return new Promise((resolve, reject) => {
       const finish = (error, item) => {
         clearTimeout(timeout);
@@ -146,7 +147,7 @@ export function mobileClient(metadataKey) {
         document.body.append(container);
         container.showPopover();
       } else {
-        const dialog = [...document.querySelectorAll(".mobile-dialog[open]")].at(-1);
+        const dialog = [...document.querySelectorAll(".mobile-dialog[open]")].slice(-1)[0];
         (dialog ?? document.body).append(container);
       }
     } else {
