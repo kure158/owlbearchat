@@ -184,6 +184,7 @@
     .creature-nav { width: fit-content; max-width: 100%; flex-wrap: wrap; }
     .creature-tabs-row { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
     .creature-quick-rolls { display: inline-flex; align-items: center; gap: 3px; }
+    #creature-spellbook { margin-inline-start: auto; }
     #creature-quick-critical { margin-inline-start: 3px; white-space: nowrap; color: var(--danger); font-size: 0.72rem; font-weight: 700; }
     .creature-quick-rolls .icon-button:hover img { filter: invert(81%) sepia(43%) saturate(750%) hue-rotate(82deg) brightness(101%); }
     @media (max-width: 475px) {
@@ -227,10 +228,10 @@
     .creature-action-tile:not(:has(.creature-action-rolls > *)) .creature-action-rolls { display: none; }
     #creature-card { display: flow-root; }
     #creature-card[hidden] { display: none; }
-    #creature-slot-summary { float: right; width: 116px; margin: 0 0 5px 5px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 0.69rem; }
-    #creature-slot-summary > strong { display: block; margin-bottom: 3px; }
-    #creature-slot-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; }
-    .creature-slot-summary-row { display: flex; align-items: start; gap: 2px; min-width: 0; }
+    #creature-slot-summary { float: right; width: 104px; margin: 0 0 5px 7px; padding: 3px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 0.56rem; line-height: 1.15; }
+    #creature-slot-summary > strong { display: block; margin-bottom: 2px; }
+    #creature-slot-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 3px; }
+    .creature-slot-summary-row { display: flex; align-items: center; gap: 1px; min-width: 0; min-height: 12px; }
     .creature-slot-summary-row > span { display: flex; flex-wrap: wrap; min-width: 0; }
     .creature-slot-summary-row img { width: 8px; height: 12px; transform: scale(1.7); }
     .creature-checkbox-editor { display: grid; gap: 3px; margin: 5px 0; }
@@ -244,14 +245,21 @@
     #creature-skills-menu button img { vertical-align: middle; margin-right: 3px; }
     #spell-library-window:not([hidden]) { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
     #spell-library-window header { padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; cursor: grab; touch-action: none; user-select: none; }
-    #spell-library-content { min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 8px 12px; }
+    #spell-library-content { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 8px 12px; }
     #spell-library-content[hidden] { display: none; }
     #spell-library-search { display: grid; gap: 4px; }
     #spell-library-content .library-sort { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-block: 6px; }
     .library-spell { cursor: pointer; }
     .library-spell-heading { display: flex; align-items: start; gap: 3px; }
-    .library-spell-heading input { accent-color: var(--accent); margin: 2px 0; }
+    .library-spell-heading input { position: relative; z-index: 2; flex-shrink: 0; accent-color: var(--accent); margin: 2px 0; cursor: pointer; }
+    .library-spell-heading .creature-action-open { font-weight: 600; min-width: 0; }
+    .library-spell .creature-level-controls { pointer-events: none; }
     .library-spell-active { border-color: var(--accent-line); background: var(--accent-fill); }
+    #spell-library-filter[aria-pressed="true"] img { filter: var(--accent-icon); }
+    #spell-library-filter-menu button { display: block; width: 100%; margin: 2px 0; text-align: left; }
+    #spell-library-filter-menu button[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-fill); color: var(--accent-text); }
+    #spell-library-details { width: min(320px, calc(100vw - 8px)); }
+    #spell-library-details p { margin: 5px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     @media (max-width: 395px) { #creature-slot-summary { float: none; margin-left: auto; } }
     .creature-result-row { display: flex; align-items: start; justify-content: space-between; gap: 4px; }
     .creature-result-row .icon-button { margin-top: 5px; }
@@ -969,8 +977,8 @@
             <button type="button" class="icon-button" data-quick-roll="ranged" title="Útok na dálku" aria-label="Útok na dálku"><img src="icons/bow-arrow.svg" alt="" /></button>
             <button type="button" class="icon-button" data-quick-roll="spell" title="Útok kouzlem" aria-label="Útok kouzlem"><img src="icons/wand.svg" alt="" /></button>
             <span id="creature-quick-critical" role="status" hidden>Kritický zásah!</span>
-            <button type="button" class="icon-button" id="creature-spellbook" title="Knihovna kouzel" aria-label="Knihovna kouzel"><img src="icons/spellbook.svg" alt="" /></button>
           </div>
+          <button type="button" class="icon-button" id="creature-spellbook" title="Knihovna kouzel" aria-label="Knihovna kouzel"><img src="icons/spellbook.svg" alt="" /></button>
         </div>
         <div class="creature-result-row">
           <output id="creature-result" aria-live="polite"></output>
@@ -1032,10 +1040,21 @@
       </details>
       <p id="spell-library-status" role="status" hidden></p>
       <div class="library-sort">
+        <button type="button" class="icon-button" id="spell-library-filter" aria-label="Filtr kouzel" aria-controls="spell-library-filter-menu" aria-pressed="false" title="Filtr kouzel"><img src="icons/funnel.svg" alt="" /></button>
         <button type="button" class="icon-button" id="spell-library-az" aria-label="Řadit A–Z" title="Řadit A–Z"><img src="icons/arrow-down-a-z.svg" alt="" /></button>
         <button type="button" class="icon-button" id="spell-library-za" aria-label="Řadit Z–A" title="Řadit Z–A"><img src="icons/arrow-up-z-a.svg" alt="" /></button>
       </div>
+      <p id="spell-library-filter-empty" role="status" hidden>Tomuto filtru neodpovídá žádné kouzlo.</p>
       <div id="spell-library-tiles" class="creature-action-grid"></div>
+    </div>
+    <div id="spell-library-filter-menu" class="creature-popup" popover="auto" aria-label="Filtr kouzel">
+      <button type="button" data-casting-time="action">Akce</button>
+      <button type="button" data-casting-time="bonus">Bonus</button>
+      <button type="button" data-casting-time="reaction">Reakce</button>
+    </div>
+    <div id="spell-library-details" class="creature-popup" popover="auto" aria-labelledby="spell-library-detail-title">
+      <div class="row"><strong id="spell-library-detail-title"></strong><button type="button" popovertarget="spell-library-details" popovertargetaction="hide" aria-label="Zavřít podrobnosti">×</button></div>
+      <div id="spell-library-detail-description"></div>
     </div>
   </section>
 
@@ -1115,7 +1134,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.40</p>
+      <p class="app-version">Verze 0.12.41</p>
       </div>
     </div>
   </section>
@@ -1191,7 +1210,7 @@
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.39";
     import { listenForD20Effects } from "./critical-hit.js?v=0.12.39";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.40";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.41";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.39";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js?v=0.12.39";
@@ -1209,7 +1228,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.40";
+    const APP_VERSION = "0.12.41";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const SPELL_LIBRARY_WINDOW_PREFIX = "com.custom.screenchat.spellLibrary.";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
@@ -1323,10 +1342,11 @@
             const instance = crypto.randomUUID();
             sessionStorage.setItem(SPELL_LIBRARY_WINDOW_PREFIX + instance, JSON.stringify(creature));
             const [vw, vh] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
-            const width = Math.min(520, vw - 32);
-            const height = Math.min(560, vh - 32);
+            const width = Math.min(520, Math.max(1, vw - 32));
+            const top = Math.max(0, Math.floor((vh - bestiaryWindowHeight(vh, 0, vh)) / 2));
+            const height = bestiaryWindowHeight(vh, top, vh);
             await OBR.popover.open(panelWindowOptions("spell-library", width, height, (vw - width) / 2,
-              (vh - height) / 2, { creature: creature.id, instance }, SPELL_LIBRARY_WINDOW_PREFIX + instance));
+              top, { creature: creature.id, instance, floatingHeight: height }, SPELL_LIBRARY_WINDOW_PREFIX + instance));
           },
           bindDrag: (header, draft, onError) => initPanelDrag("bestiary", header,
             () => ({ ...draft(), ...(instance ? { instance } : {}) }), onError, id)
@@ -1337,13 +1357,13 @@
         const id = SPELL_LIBRARY_WINDOW_PREFIX + instance;
         let snapshot;
         try { snapshot = JSON.parse(sessionStorage.getItem(id)); } catch (error) { console.error(error); }
-        initSpellLibrary(OBR, creature, snapshot);
+        const readLibraryDraft = initSpellLibrary(OBR, creature, snapshot, urlParams);
         document.getElementById("spell-library-close").addEventListener("click", () => {
           sessionStorage.removeItem(id);
           OBR.popover.close(id).catch(console.error);
         });
         bindFloatingPanel("spell-library", document.querySelector("#spell-library-window header"),
-          document.getElementById("spell-library-content"), () => ({ creature, instance }), id);
+          document.getElementById("spell-library-content"), () => ({ creature, instance, ...readLibraryDraft?.() }), id);
       } else if (mode === "chess") {
         initChessWindow(OBR, urlParams, bindFloatingPanel).catch(console.error);
       } else if (mode === "token-picker") {
@@ -1627,6 +1647,8 @@
     function initPanelDrag(mode, heading, readDraft, onError, id = PANEL_IDS[mode]) {
       if (mobile) return;
       const bestiary = mode === "bestiary";
+      const spellLibrary = mode === "spell-library";
+      const edgeResize = bestiary || spellLibrary;
       bindWindowDrag(OBR, heading, {
         async geometry() {
           const [viewWidth, viewHeight] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
@@ -1634,22 +1656,23 @@
           const height = window.innerHeight;
           const anchorTop = Number(urlParams.get("top"));
           const origin = urlParams.get("originY");
-          const minimumHeight = bestiary ? bestiaryWindowHeight(viewHeight, 0, 0) : height;
+          const minimumHeight = bestiary ? bestiaryWindowHeight(viewHeight, 0, 0) : spellLibrary ? 58 : height;
           return {
             left: Number(urlParams.get("left")),
             top: anchorTop - (origin === "BOTTOM" ? height : origin === "CENTER" ? height / 2 : 0),
             width, height, viewHeight, maxLeft: viewWidth - width,
-            maxTop: viewHeight - minimumHeight - (bestiary ? 20 : 0),
-            visibleHeight: bestiary ? (top) => Math.min(height, bestiaryWindowHeight(viewHeight, top, height)) : undefined
+            maxTop: viewHeight - minimumHeight - (edgeResize ? 20 : 0),
+            visibleHeight: edgeResize ? (top) => Math.min(height, bestiaryWindowHeight(viewHeight, top, height)) : undefined
           };
         },
         async commit({ left, top }, bounds, preview) {
           const { left: previousLeft, top: previousTop, width, height, viewHeight } = bounds;
           const draft = readDraft();
-          const nextHeight = bounds.visibleHeight?.(top) ?? height;
+          const libraryHeight = spellLibrary ? bestiaryWindowHeight(viewHeight, top, viewHeight) : undefined;
+          const nextHeight = spellLibrary && !draft.collapsed ? libraryHeight : bounds.visibleHeight?.(top) ?? height;
           const nextDraft = bestiary
             ? { ...draft, expandedHeight: bestiaryWindowHeight(viewHeight, top, draft.expandedHeight) }
-            : draft;
+            : spellLibrary ? { ...draft, floatingHeight: libraryHeight } : draft;
           await OBR.broadcast.sendMessage(SPELL_MOVE_CHANNEL, {
             id,
             next: attachDragPreview(panelWindowOptions(mode, width, nextHeight, left, top, nextDraft, id), preview),
@@ -1674,15 +1697,17 @@
       close.before(actions);
       actions.append(toggle, close);
       let expanded = Number(urlParams.get("floatingHeight")) || window.innerHeight;
+      const spellLibrary = mode === "spell-library";
       let sizingTask = Promise.resolve();
       const fit = () => {
-        if (!sizing || mobile || toggle.disabled || content.hidden) return;
+        if ((!sizing && !spellLibrary) || mobile || toggle.disabled || content.hidden) return;
         sizingTask = sizingTask.then(async () => {
           if (toggle.disabled || content.hidden) return;
           const viewportHeight = await OBR.viewport.getHeight();
           if (toggle.disabled || content.hidden) return;
           const available = Math.max(58, viewportHeight - (Number(urlParams.get("top")) || 0) - 20);
-          const height = Math.min(available, Math.max(58, Math.ceil(sizing.measure())));
+          const height = spellLibrary ? bestiaryWindowHeight(viewportHeight, Number(urlParams.get("top")) || 0, viewportHeight) :
+            Math.min(available, Math.max(58, Math.ceil(sizing.measure())));
           if (height === expanded) return;
           await OBR.popover.setHeight(id, height);
           expanded = height;
@@ -1690,6 +1715,9 @@
       };
       const render = (collapsed) => {
         content.hidden = collapsed;
+        if (collapsed && spellLibrary) {
+          for (const popup of content.parentElement.querySelectorAll(":popover-open")) popup.hidePopover();
+        }
         const label = collapsed ? "Rozbalit okno" : "Sbalit okno";
         toggle.title = label;
         toggle.setAttribute("aria-label", label);
@@ -1699,6 +1727,8 @@
       if (sizing && !mobile) {
         const observer = new ResizeObserver(fit);
         for (const element of sizing.observe) observer.observe(element);
+      }
+      if ((sizing || spellLibrary) && !mobile) {
         window.addEventListener("resize", fit);
         fit();
       }

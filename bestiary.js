@@ -48,7 +48,7 @@ const isToken = (item) => TOKEN_LAYERS.includes(item?.layer);
 const fileCache = new Map();
 
 export function bestiaryWindowHeight(viewportHeight, top, desiredHeight) {
-  const maximum = Math.min(viewportHeight * 0.8, viewportHeight - Math.max(0, top) - 20);
+  const maximum = Math.min(viewportHeight * 0.9, viewportHeight - Math.max(0, top) - 20);
   return Math.max(1, Math.floor(Math.min(maximum, Math.max(WINDOW_BAR_HEIGHT, desiredHeight))));
 }
 
@@ -752,7 +752,7 @@ function cardSpells(creature) {
   for (const section of creature.sections) {
     for (const entry of section.entries) {
       const id = spellEntryKey(entry);
-      if (id) spells.push({ id, entry, enabled: true, fromCard: true,
+      if (id) spells.push({ id, entry, section: section.title, enabled: true, fromCard: true,
         rolls: creature.rolls.filter((roll) => roll.label.startsWith(entry.label + " · ")) });
     }
   }
@@ -805,7 +805,26 @@ function spellIcon(filename, label) {
   return icon;
 }
 
-export function initSpellLibrary(OBR, creatureId, snapshot) {
+function openAnchoredPopup(popup, anchor) {
+  if (!popup.matches(":popover-open")) popup.showPopover({ source: anchor });
+  const rect = anchor.getBoundingClientRect();
+  const below = rect.bottom + 2;
+  const fitsBelow = below + popup.offsetHeight <= window.innerHeight;
+  popup.style.left = `${Math.max(4, Math.min(rect.left, window.innerWidth - popup.offsetWidth - 4))}px`;
+  popup.style.top = `${Math.max(4, fitsBelow ? below : rect.top - popup.offsetHeight - 2)}px`;
+}
+
+function showActionDetails(popup, title, body, label, lines, anchor) {
+  title.textContent = label;
+  body.replaceChildren(...(lines.length ? lines : ["Bez dalšího popisu."]).map((line) => {
+    const paragraph = document.createElement("p");
+    appendSpellText(paragraph, line, plain);
+    return paragraph;
+  }));
+  openAnchoredPopup(popup, anchor);
+}
+
+export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSearchParams()) {
   const key = spellLibraryKey(OBR.player.id, creatureId);
   const creatureKey = libraryKey(OBR.player.id);
   const container = get("spell-library-tiles");
@@ -816,7 +835,50 @@ export function initSpellLibrary(OBR, creatureId, snapshot) {
     return;
   }
   get("spell-library-creature").textContent = currentCreature().name;
-  let descending = false;
+  let descending = params.get("sort") === "desc";
+  const filterButton = get("spell-library-filter");
+  const filterMenu = get("spell-library-filter-menu");
+  const details = get("spell-library-details");
+  const filterLabels = { action: "Akce", bonus: "Bonus", reaction: "Reakce" };
+  let filter = Object.hasOwn(filterLabels, params.get("castingFilter")) ? params.get("castingFilter") : "";
+  let filterTimer;
+  const closeFilter = () => {
+    if (filterMenu.matches(":popover-open")) filterMenu.hidePopover();
+  };
+  const applyFilter = () => {
+    filterButton.setAttribute("aria-pressed", String(Boolean(filter)));
+    filterButton.title = filter ? `Aktivní filtr · ${filterLabels[filter]}` : "Filtr kouzel";
+    for (const tile of container.children) tile.hidden = Boolean(filter && tile.dataset.castingTime !== filter);
+    for (const option of filterMenu.querySelectorAll("button")) {
+      option.setAttribute("aria-pressed", String(option.dataset.castingTime === filter));
+    }
+    get("spell-library-filter-empty").hidden = !filter || [...container.children].some((tile) => !tile.hidden);
+  };
+  const setFilter = (value) => {
+    filter = value;
+    applyFilter();
+    closeFilter();
+  };
+  const openFilter = () => {
+    clearTimeout(filterTimer);
+    openAnchoredPopup(filterMenu, filterButton);
+  };
+  const scheduleFilterClose = () => {
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(closeFilter, 220);
+  };
+  filterButton.addEventListener("pointerenter", openFilter);
+  filterButton.addEventListener("pointerleave", scheduleFilterClose);
+  filterButton.addEventListener("click", openFilter);
+  filterMenu.addEventListener("pointerenter", () => clearTimeout(filterTimer));
+  filterMenu.addEventListener("pointerleave", scheduleFilterClose);
+  for (const option of filterMenu.querySelectorAll("button")) {
+    option.addEventListener("click", () => setFilter(option.dataset.castingTime));
+  }
+  for (const element of [filterButton, filterMenu]) element.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    setFilter("");
+  });
   const write = (spells) => {
     localStorage.setItem(key, JSON.stringify(spells));
     render();
@@ -835,7 +897,7 @@ export function initSpellLibrary(OBR, creatureId, snapshot) {
     spells.sort((a, b) => a.entry.label.localeCompare(b.entry.label, "cs") * (descending ? -1 : 1));
     container.replaceChildren();
     for (const spell of spells) {
-      const tile = document.createElement("label");
+      const tile = document.createElement("section");
       tile.className = "creature-action-tile library-spell";
       tile.classList.toggle("library-spell-active", spell.enabled);
       const heading = document.createElement("span");
@@ -848,17 +910,25 @@ export function initSpellLibrary(OBR, creatureId, snapshot) {
         write(preparedSpells(key, currentCreature()).map((item) =>
           item.id === spell.id ? { ...item, enabled: box.checked } : item));
       });
-      const name = document.createElement("strong");
-      name.textContent = spell.entry.label;
-      heading.append(box, name);
+      heading.append(box);
+      const name = button(heading, spell.entry.label, () => {
+        showActionDetails(details, get("spell-library-detail-title"), get("spell-library-detail-description"),
+          spell.entry.label, spell.entry.lines, name);
+      });
+      name.className = "creature-action-open";
+      name.setAttribute("aria-label", `Podrobnosti · ${spell.entry.label}`);
+      name.setAttribute("aria-controls", details.id);
       const meta = document.createElement("span");
       meta.className = "creature-action-meta";
       const controls = document.createElement("span");
       controls.className = "creature-level-controls";
       const indicators = (rules) => {
+        const category = spell.entry.actionKind ?? spell.section;
+        tile.dataset.castingTime = rules.castingTime ?? (category === "Reakce" ? "reaction" :
+          category === "Bonusové akce" || category === "Bonus" ? "bonus" : "action");
         meta.textContent = rules.spellLevel === 0 ? "Cantrip" : Number.isInteger(rules.spellLevel) ? `Lvl. ${rules.spellLevel}` : "Kouzlo";
         controls.replaceChildren();
-        if (rules.castingTime === "reaction") controls.append(spellIcon("iteration-cw", "Reakce"));
+        if (tile.dataset.castingTime === "reaction") controls.append(spellIcon("iteration-cw", "Reakce"));
         if (rules.slotScaling && rules.spellLevel > 0 && rules.spellLevel < 9) {
           let extraDice;
           try { if (rules.slotScaling.dice) extraDice = parseDiceFormula(rules.slotScaling.dice); } catch { /* Text-only rule. */ }
@@ -876,12 +946,16 @@ export function initSpellLibrary(OBR, creatureId, snapshot) {
       if (link && !spell.entry.castingTime) {
         const hash = link.split("#")[1];
         loadSpell(hash.split("_").at(-1), hash, spell.entry.label).then((record) => {
-          if (tile.isConnected) indicators({ ...spell.entry, ...spellRules(record) });
+          if (tile.isConnected) {
+            indicators({ ...spell.entry, ...spellRules(record) });
+            applyFilter();
+          }
         }).catch(console.error);
       }
       tile.append(heading, meta, controls);
       container.append(tile);
     }
+    applyFilter();
   };
   setupSpellPicker(get("spell-library-search"), { onAdd: (spell) => addSpell({
     id: spell.hash, entry: { label: spell.name, lines: spell.lines.map(plainDescription), ...spell.rules },
@@ -905,6 +979,7 @@ export function initSpellLibrary(OBR, creatureId, snapshot) {
     if (event.key === key || event.key === creatureKey || event.key === null) render();
   });
   render();
+  return () => ({ castingFilter: filter, sort: descending ? "desc" : "asc" });
 }
 
 export function initBestiary(OBR, openWindow, { mobile = false } = {}) {
@@ -1564,12 +1639,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       openSidePopup(popup, anchor, skillsMenu);
       return;
     }
-    if (!popup.matches(":popover-open")) popup.showPopover({ source: anchor });
-    const rect = anchor.getBoundingClientRect();
-    const below = rect.bottom + 2;
-    const fitsBelow = below + popup.offsetHeight <= window.innerHeight;
-    popup.style.left = `${Math.max(4, Math.min(rect.left, window.innerWidth - popup.offsetWidth - 4))}px`;
-    popup.style.top = `${Math.max(4, fitsBelow ? below : rect.top - popup.offsetHeight - 2)}px`;
+    openAnchoredPopup(popup, anchor);
   };
   const closeRoll = () => {
     clearTimeout(rollCloseTimer);
@@ -2100,14 +2170,8 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
           block.append(meta);
           const open = button(name, label, () => {
             closeRoll();
-            get("creature-action-title").textContent = label;
-            const body = get("creature-action-description");
-            body.replaceChildren(...(entry.lines.length ? entry.lines : ["Bez dalšího popisu."]).map((line) => {
-              const paragraph = document.createElement("p");
-              appendSpellText(paragraph, line, plain);
-              return paragraph;
-            }));
-            openPopup(actionDetails, open);
+            showActionDetails(actionDetails, get("creature-action-title"), get("creature-action-description"),
+              label, entry.lines, open);
           });
           open.className = "creature-action-open";
           open.setAttribute("aria-label", `Podrobnosti · ${label}`);
