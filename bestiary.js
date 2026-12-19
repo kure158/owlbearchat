@@ -817,6 +817,7 @@ function preparedSpells(key, creature) {
     const saved = stored.find(({ id }) => id === spell.id);
     return {
       ...spell, enabled: saved?.deleted ? false : saved?.enabled ?? true,
+      ...(saved?.inRotation === true && !saved.deleted ? { inRotation: true } : {}),
       ...(saved?.deleted ? { deleted: true } : {})
     };
   }), ...stored.filter((spell) => !spell.fromCard && !base.some(({ id }) => id === spell.id))];
@@ -902,10 +903,30 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
   const filterLevel = get("spell-library-filter-level");
   const filterLevels = get("spell-library-filter-levels");
   const details = get("spell-library-details");
+  const rotationSummary = get("spell-library-rotation-summary");
   const filterLabels = { action: "Akce", bonus: "Bonus", reaction: "Reakce" };
   for (let level = 0; level <= 9; level++) filterLabels[`lvl:${level}`] = level === 0 ? "Cantrip" : `LVL ${level}`;
   let filter = Object.hasOwn(filterLabels, params.get("castingFilter")) ? params.get("castingFilter") : "";
   let filterTimer;
+  const updateRotationSummary = () => {
+    const counts = new Map();
+    let total = 0;
+    for (const tile of container.children) {
+      if (tile.dataset.inRotation !== "true") continue;
+      const value = tile.dataset.spellLevel;
+      const level = /^[0-9]$/.test(value) ? Number(value) : 10;
+      counts.set(level, (counts.get(level) ?? 0) + 1);
+      total++;
+    }
+    const entries = [...counts].sort(([a], [b]) => a - b).map(([level, count]) =>
+      `LVL ${level === 10 ? "?" : level}: ${count}`);
+    entries.push(`Celkem: ${total}`);
+    rotationSummary.replaceChildren(...entries.map((text) => {
+      const item = document.createElement("span");
+      item.textContent = text;
+      return item;
+    }));
+  };
   const closeFilter = () => {
     showFilterLevels(false);
     if (filterMenu.matches(":popover-open")) filterMenu.hidePopover();
@@ -990,6 +1011,7 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
       const tile = document.createElement("section");
       tile.className = "creature-action-tile library-spell";
       tile.classList.toggle("library-spell-active", spell.enabled);
+      tile.dataset.inRotation = String(spell.inRotation === true);
       const heading = document.createElement("div");
       heading.className = "creature-action-heading library-spell-heading";
       const title = document.createElement("h3");
@@ -1015,11 +1037,13 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
       controls.className = "creature-level-controls";
       const footer = document.createElement("div");
       footer.className = "library-spell-footer";
-      const remove = button(footer, "", () => {
+      const buttons = document.createElement("div");
+      buttons.className = "library-spell-buttons";
+      const remove = button(buttons, "", () => {
         try {
           const spells = preparedSpells(key, currentCreature());
           write(spells.flatMap((item) => item.id !== spell.id ? [item] :
-            item.fromCard ? [{ ...item, enabled: false, deleted: true }] : []));
+            item.fromCard ? [{ ...item, enabled: false, inRotation: false, deleted: true }] : []));
           showStatus(status, "");
         } catch (error) {
           console.error(error);
@@ -1033,7 +1057,22 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
       trash.className = "trash-icon";
       trash.setAttribute("aria-hidden", "true");
       remove.append(trash);
-      footer.append(controls);
+      const rotation = button(buttons, "", () => {
+        try {
+          write(preparedSpells(key, currentCreature()).map((item) =>
+            item.id === spell.id ? { ...item, inRotation: item.inRotation !== true } : item));
+          showStatus(status, "");
+        } catch (error) {
+          console.error(error);
+          showStatus(status, "Rotaci kouzla se nepodařilo uložit.");
+        }
+      });
+      rotation.className = "icon-button library-spell-rotation";
+      rotation.setAttribute("aria-pressed", tile.dataset.inRotation);
+      rotation.setAttribute("aria-label", `Rotace kouzla · ${spell.entry.label}`);
+      rotation.title = spell.inRotation ? "Odebrat z rotace" : "Přidat do rotace";
+      rotation.append(spellIcon("refresh-cw", ""));
+      footer.append(buttons, controls);
       const indicators = (rules) => {
         const category = spell.entry.actionKind ?? spell.section;
         tile.dataset.castingTime = rules.castingTime ?? (category === "Reakce" ? "reaction" :
@@ -1065,6 +1104,7 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
           if (tile.isConnected) {
             indicators({ ...spell.entry, ...spellRules(record) });
             applyFilter();
+            updateRotationSummary();
           }
         }).catch(console.error);
       }
@@ -1072,6 +1112,7 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
       container.append(tile);
     }
     applyFilter();
+    updateRotationSummary();
   };
   setupSpellPicker(get("spell-library-search"), { onAdd: (spell) => addSpell({
     id: spell.hash, entry: { label: spell.name, lines: spell.lines.map(plainDescription), ...spell.rules },
@@ -1489,6 +1530,8 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   }
   let editorState = detached ?? resumed;
   let criticalPending = false;
+  const spellActionState = ({ sections, rolls, entryRolls }) => JSON.stringify([sections, rolls, [...entryRolls]]);
+  let renderedSpellActions;
   let creature;
   let request = 0;
   let edited;
@@ -1625,8 +1668,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     for (const element of [cardTop, tabsRow, resultOutput, filterButton, nav, quickRolls, libraryButton]) observer.observe(element);
   }
   window.addEventListener("resize", () => layoutSlotSummary());
-  const updateSlotSummary = () => {
-    const used = readUsedSlots(spellSlotsKey(creature.id));
+  const updateSlotSummary = (used = readUsedSlots(spellSlotsKey(creature.id))) => {
     slotRows = [];
     for (const { name, short, code, count } of slotGroups(creature)) {
       const row = document.createElement("span");
@@ -1637,7 +1679,28 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       row.append(label);
       const dots = document.createElement("span");
       for (let slot = 1; slot <= count; slot++) {
-        if (!used.has(`${code}:${slot}`)) dots.append(spellIcon("dot", "Dostupný"));
+        if (used.has(`${code}:${slot}`)) continue;
+        const dot = button(dots, "", () => {
+          const key = spellSlotsKey(creature.id);
+          try {
+            const latest = readUsedSlots(key);
+            for (let last = count; last >= 1; last--) {
+              const lastCode = `${code}:${last}`;
+              if (latest.has(lastCode)) continue;
+              latest.add(lastCode);
+              saveUsedSlots(key, latest);
+              return;
+            }
+            syncUsedSlots(latest);
+          } catch (error) {
+            console.error(error);
+            report("Stav spell slotu se nepodařilo uložit.");
+          }
+        });
+        dot.className = "creature-slot-dot";
+        dot.title = `Odebrat poslední dostupné políčko · ${name}`;
+        dot.setAttribute("aria-label", dot.title);
+        dot.append(spellIcon("dot", ""));
       }
       row.append(dots);
       slotRows.push(row);
@@ -1650,6 +1713,14 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       return;
     }
     layoutSlotSummary(true);
+  };
+  const syncUsedSlots = (used) => {
+    for (const box of slotContainer.querySelectorAll("input")) box.checked = !used.has(box.dataset.slot);
+    updateSlotSummary(used);
+  };
+  const saveUsedSlots = (key, used) => {
+    localStorage.setItem(key, JSON.stringify([...used]));
+    syncUsedSlots(used);
   };
   const renderSpellSlots = (record) => {
     const key = spellSlotsKey(record.id);
@@ -1672,10 +1743,9 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
             const latest = readUsedSlots(key);
             if (box.checked) latest.delete(code);
             else latest.add(code);
-            localStorage.setItem(key, JSON.stringify([...latest]));
-            updateSlotSummary();
+            saveUsedSlots(key, latest);
           } catch (error) {
-            box.checked = !box.checked;
+            syncUsedSlots(readUsedSlots(key));
             console.error(error);
             report("Stav spell slotu se nepodařilo uložit.");
           }
@@ -1689,13 +1759,11 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   };
   window.addEventListener("storage", (event) => {
     if (creature && event.key === spellLibraryKey(OBR.player.id, creature.id) && !edited) {
-      render(creature);
+      if (spellActionState(activeSpellActions(event.key, creature)) !== renderedSpellActions) render(creature);
       return;
     }
     if (!creature || (event.key !== null && event.key !== spellSlotsKey(creature.id))) return;
-    const used = readUsedSlots(spellSlotsKey(creature.id));
-    for (const box of slotContainer.querySelectorAll("input")) box.checked = !used.has(box.dataset.slot);
-    updateSlotSummary();
+    syncUsedSlots(readUsedSlots(spellSlotsKey(creature.id)));
   });
   const pages = [...card.querySelectorAll("[data-creature-page]")];
   const selectPage = (page) => {
@@ -2060,6 +2128,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     const next = withCanonicalLevel(record);
     creature = next;
     const visibleActions = activeSpellActions(spellLibraryKey(OBR.player.id, next.id), next);
+    renderedSpellActions = spellActionState(visibleActions);
     renderSpellSlots(next);
     title.textContent = next.name;
     const values = Object.fromEntries(next.facts);
@@ -2069,7 +2138,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     try { filters = JSON.parse(localStorage.getItem(filterKey())) ?? {}; } catch { filters = {}; }
     const vitals = get("creature-vitals");
     vitals.replaceChildren();
-    for (const label of ["AC", "HP"]) {
+    for (const label of ["HP", "AC"]) {
       if (!values[label]) continue;
       if (vitals.childNodes.length) vitals.append(" · ");
       vitals.append(statIcon(label), " " + (values[label].match(/^\d+/)?.[0] ?? values[label]));
@@ -2077,7 +2146,13 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     const facts = get("creature-facts");
     const listed = listedStandardBonuses(new Map(next.facts));
     facts.replaceChildren();
-    for (const [label, original] of next.facts) {
+    const overviewFacts = [...next.facts];
+    const hpIndex = overviewFacts.findIndex(([label]) => label === "HP");
+    const acIndex = overviewFacts.findIndex(([label]) => label === "AC");
+    if (acIndex >= 0 && hpIndex > acIndex) {
+      [overviewFacts[hpIndex], overviewFacts[acIndex]] = [overviewFacts[acIndex], overviewFacts[hpIndex]];
+    }
+    for (const [label, original] of overviewFacts) {
       if (["Typ", "Velikost", "Přesvědčení", LEVEL_FACT].includes(label)) continue;
       const value = label === "Dovednosti" ? original.split(/[,;]/).map((part) => part.trim())
         .filter((part) => standardBonus(part.replace(/\s+[+-]?\d+$/, ""))?.kind !== "skill").join(", ") : original;

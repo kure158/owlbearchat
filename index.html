@@ -238,6 +238,9 @@
     .creature-slot-summary-row > strong { flex: 0 0 auto; }
     .creature-slot-summary-row > span { display: flex; flex-wrap: wrap; min-width: 0; }
     .creature-slot-summary-row img { width: 8px; height: 12px; transform: scale(1.7); }
+    .creature-slot-dot { display: inline-flex; flex: 0 0 8px; width: 8px; height: 12px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 2px; background: transparent; }
+    .creature-slot-dot img { pointer-events: none; }
+    .creature-slot-dot:hover { background: var(--accent-fill); }
     .creature-checkbox-editor { display: grid; gap: 3px; margin: 5px 0; }
     .creature-slot-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(40px, 1fr)); gap: 4px; }
     .creature-slot-settings-grid label { display: flex; align-items: center; gap: 3px; font-size: 0.8rem; }
@@ -263,15 +266,23 @@
     #spell-library-content[hidden] { display: none; }
     #spell-library-search { display: grid; gap: 4px; }
     #spell-library-content .library-sort { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-block: 6px; }
+    #spell-library-rotation-summary { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; font-size: 0.72rem; color: var(--muted); }
+    #spell-library-rotation-summary span { white-space: nowrap; }
+    #spell-library-rotation-summary span:last-child { color: var(--accent-text); font-weight: 600; }
+    .library-sort > .icon-button { flex-shrink: 0; }
     .library-spell { cursor: pointer; }
     .library-spell-heading h3 { min-width: 0; }
     .library-spell-heading input { position: relative; z-index: 2; flex-shrink: 0; accent-color: var(--accent); margin: 2px 0; cursor: pointer; }
     .library-spell-heading .creature-action-open { min-width: 0; }
     .library-spell .creature-level-controls { pointer-events: none; }
     .library-spell-footer { display: flex; align-items: flex-end; justify-content: space-between; gap: 3px; margin-top: auto; }
+    .library-spell-buttons { display: flex; align-items: center; gap: 3px; }
     .library-spell-footer .creature-level-controls { margin-inline-start: auto; }
     .library-spell-remove { position: relative; z-index: 2; padding: 2px; color: var(--muted); }
     .library-spell-remove .trash-icon { width: 12px; height: 12px; }
+    .library-spell-rotation { position: relative; z-index: 2; padding: 2px; }
+    .library-spell-buttons .library-spell-rotation img { width: 12px; height: 12px; opacity: 0.65; }
+    .library-spell-rotation[aria-pressed="true"] img { opacity: 1; }
     .library-spell-active { border-color: var(--accent-line); background: var(--accent-fill); }
     #spell-library-filter[aria-pressed="true"] img { filter: var(--accent-icon); }
     #spell-library-filter-menu button { display: block; width: 100%; margin: 2px 0; text-align: left; }
@@ -1067,6 +1078,7 @@
       </details>
       <p id="spell-library-status" role="status" hidden></p>
       <div class="library-sort">
+        <output id="spell-library-rotation-summary" aria-label="Kouzla v rotaci" aria-live="polite"></output>
         <button type="button" class="icon-button" id="spell-library-filter" aria-label="Filtr kouzel" aria-controls="spell-library-filter-menu" aria-pressed="false" title="Filtr kouzel"><img src="icons/funnel.svg" alt="" /></button>
         <button type="button" class="icon-button" id="spell-library-az" aria-label="Řadit A–Z" title="Řadit A–Z"><img src="icons/arrow-down-a-z.svg" alt="" /></button>
         <button type="button" class="icon-button" id="spell-library-za" aria-label="Řadit Z–A" title="Řadit Z–A"><img src="icons/arrow-up-z-a.svg" alt="" /></button>
@@ -1163,7 +1175,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.45</p>
+      <p class="app-version">Verze 0.12.46</p>
       </div>
     </div>
   </section>
@@ -1239,7 +1251,7 @@
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.39";
     import { listenForD20Effects } from "./critical-hit.js?v=0.12.39";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.45";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.46";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.39";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js?v=0.12.39";
@@ -1257,7 +1269,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.45";
+    const APP_VERSION = "0.12.46";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const SPELL_LIBRARY_WINDOW_PREFIX = "com.custom.screenchat.spellLibrary.";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
