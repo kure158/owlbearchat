@@ -151,9 +151,9 @@
       gap: 5px; cursor: grab; touch-action: none; user-select: none;
     }
     .creature-heading { flex: 1; min-width: 0; }
-    #creature-title, #creature-subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
+    #creature-title, #creature-subtitle, #spell-library-creature { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
     #creature-title { font-size: 1rem; }
-    #creature-subtitle { color: var(--muted); font-size: 0.7rem; }
+    #creature-subtitle, #spell-library-creature { color: var(--muted); font-size: 0.7rem; }
     #creature-vitals { flex-shrink: 0; font-size: 1.08rem; color: var(--accent-text); }
     #creature-vitals .stat-icon { width: 21px; height: 21px; vertical-align: middle; }
     #bestiary-content { flex: 1; min-height: 0; padding: 8px 12px; overflow-y: auto; scrollbar-width: none; font-size: 0.85rem; }
@@ -167,12 +167,13 @@
     #creature-rolls button { text-align: left; }
     #creature-result { display: block; min-height: 2.8em; margin-top: 5px; color: var(--text); }
     .creature-action-rolls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 3px; }
-    .creature-action-roll { position: relative; display: inline-flex; padding-bottom: 16px; min-width: 0; }
+    .creature-action-roll { position: relative; display: inline-flex; min-width: 0; }
     .creature-roll-gap { flex: 0 0 auto; }
     .spell-match-full { display: block; white-space: normal; overflow-wrap: anywhere; color: var(--text); }
     #creature-matches { max-width: 100%; }
     .critical-hit {
-      position: absolute; top: calc(100% - 16px); left: 0; white-space: nowrap;
+      position: absolute; top: 100%; left: 0; white-space: nowrap; z-index: 3;
+      background: var(--surface-2); border-radius: 3px; padding: 1px 2px;
       color: var(--danger); font-weight: 700; font-size: 0.72rem; pointer-events: none;
     }
     .critical-hit[hidden] { display: none; }
@@ -185,9 +186,9 @@
     .creature-quick-rolls { display: inline-flex; align-items: center; gap: 3px; }
     #creature-quick-critical { margin-inline-start: 3px; white-space: nowrap; color: var(--danger); font-size: 0.72rem; font-weight: 700; }
     .creature-quick-rolls .icon-button:hover img { filter: invert(81%) sepia(43%) saturate(750%) hue-rotate(82deg) brightness(101%); }
-    @media (max-width: 390px) {
-      .creature-nav [role="tab"] { padding-inline: 4px; }
-      .creature-quick-rolls .icon-button { padding: 3px; }
+    @media (max-width: 475px) {
+      .creature-nav [role="tab"] { padding-inline: 3px; font-size: 0.72rem; }
+      .creature-quick-rolls .icon-button { padding: 2px; }
     }
     #creature-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 8px; }
     #creature-facts dd { overflow-wrap: anywhere; }
@@ -205,22 +206,53 @@
     .creature-skills-trigger[aria-expanded="true"] { background: var(--accent-fill); border-color: var(--accent-line); }
     .creature-action-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
     @media (max-width: 350px) { .creature-action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .creature-action-tile { position: relative; display: grid; align-content: start; gap: 3px; padding: 7px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-control); overflow-wrap: anywhere; }
+    .creature-action-tile { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-control); overflow-wrap: anywhere; }
     .creature-action-tile[hidden] { display: none; }
     .creature-action-tile h3 { margin: 0; font-size: 0.82rem; }
     .creature-action-tile:hover, .creature-action-tile:focus-within { background: var(--surface-2); border-color: var(--accent-line); }
     .creature-action-heading { display: flex; justify-content: space-between; align-items: start; gap: 2px; }
     .creature-level-controls { display: flex; flex: none; position: relative; z-index: 1; }
+    .creature-action-tile .creature-level-controls { align-self: end; margin-top: auto; gap: 2px; align-items: center; }
     .creature-level-controls[hidden] { display: none; }
     .creature-level-controls button { padding: 0 2px; line-height: 1.15; }
     .creature-upcast-indicator { width: 14px; height: 14px; filter: invert(1); }
+    .creature-upcast-indicator[hidden] { display: none; }
     .creature-action-meta { margin: 0 0 2px; color: var(--muted); font-size: 0.7rem; }
     .creature-action-open { display: block; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; overflow-wrap: anywhere; }
     .creature-action-open:hover { background: transparent; }
     .creature-action-open::after { content: ""; position: absolute; inset: 0; }
     .creature-action-tile .creature-action-rolls { position: relative; pointer-events: none; }
     .creature-action-tile .creature-action-rolls button { pointer-events: auto; }
-    .creature-action-tile .critical-hit { white-space: normal; font-size: 0.54rem; }
+    .creature-action-tile .critical-hit { white-space: nowrap; font-size: 0.6rem; }
+    .creature-action-tile:not(:has(.creature-action-rolls > *)) .creature-action-rolls { display: none; }
+    #creature-card { display: flow-root; }
+    #creature-card[hidden] { display: none; }
+    #creature-slot-summary { float: right; width: 116px; margin: 0 0 5px 5px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 0.69rem; }
+    #creature-slot-summary > strong { display: block; margin-bottom: 3px; }
+    #creature-slot-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; }
+    .creature-slot-summary-row { display: flex; align-items: start; gap: 2px; min-width: 0; }
+    .creature-slot-summary-row > span { display: flex; flex-wrap: wrap; min-width: 0; }
+    .creature-slot-summary-row img { width: 8px; height: 12px; transform: scale(1.7); }
+    .creature-checkbox-editor { display: grid; gap: 3px; margin: 5px 0; }
+    .creature-checkbox-editor-row, .creature-bonus-editor-row { display: flex; gap: 4px; align-items: end; }
+    .creature-checkbox-editor-row .field, .creature-bonus-editor-row .field { flex: 1; min-width: 0; }
+    .creature-checkbox-editor-row .field:nth-child(2) { flex: 0 1 60px; }
+    .creature-bonus-editor-row { flex-wrap: wrap; padding: 4px; border: 1px solid var(--border); border-radius: 5px; }
+    .creature-bonus-editor-row .field { flex-basis: 60px; }
+    .creature-bonus-flag { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .creature-bonus-flag input { width: auto; margin: 0; accent-color: var(--accent); }
+    #creature-skills-menu button img { vertical-align: middle; margin-right: 3px; }
+    #spell-library-window:not([hidden]) { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+    #spell-library-window header { padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; cursor: grab; touch-action: none; user-select: none; }
+    #spell-library-content { min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 8px 12px; }
+    #spell-library-content[hidden] { display: none; }
+    #spell-library-search { display: grid; gap: 4px; }
+    #spell-library-content .library-sort { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-block: 6px; }
+    .library-spell { cursor: pointer; }
+    .library-spell-heading { display: flex; align-items: start; gap: 3px; }
+    .library-spell-heading input { accent-color: var(--accent); margin: 2px 0; }
+    .library-spell-active { border-color: var(--accent-line); background: var(--accent-fill); }
+    @media (max-width: 395px) { #creature-slot-summary { float: none; margin-left: auto; } }
     .creature-result-row { display: flex; align-items: start; justify-content: space-between; gap: 4px; }
     .creature-result-row .icon-button { margin-top: 5px; }
     .creature-result-row .icon-button[aria-pressed="true"] img { filter: var(--accent-icon); }
@@ -924,6 +956,7 @@
         <output id="creature-match-full" class="spell-match-full"></output>
       </div>
       <article id="creature-card" hidden>
+        <aside id="creature-slot-summary"><strong>Spell sloty</strong><div id="creature-slot-summary-grid"></div></aside>
         <div class="creature-tabs-row">
           <div class="creature-nav" role="tablist" aria-label="Sekce statblocku">
           <button type="button" role="tab" id="creature-tab-general" data-creature-page="general" aria-controls="creature-page-general" aria-selected="true">Přehled</button>
@@ -936,6 +969,7 @@
             <button type="button" class="icon-button" data-quick-roll="ranged" title="Útok na dálku" aria-label="Útok na dálku"><img src="icons/bow-arrow.svg" alt="" /></button>
             <button type="button" class="icon-button" data-quick-roll="spell" title="Útok kouzlem" aria-label="Útok kouzlem"><img src="icons/wand.svg" alt="" /></button>
             <span id="creature-quick-critical" role="status" hidden>Kritický zásah!</span>
+            <button type="button" class="icon-button" id="creature-spellbook" title="Knihovna kouzel" aria-label="Knihovna kouzel"><img src="icons/spellbook.svg" alt="" /></button>
           </div>
         </div>
         <div class="creature-result-row">
@@ -978,6 +1012,30 @@
     <div id="creature-action-details" class="creature-popup" popover="auto" aria-labelledby="creature-action-title">
       <div class="row"><strong id="creature-action-title"></strong><button type="button" popovertarget="creature-action-details" popovertargetaction="hide" aria-label="Zavřít podrobnosti">×</button></div>
       <div id="creature-action-description"></div>
+    </div>
+  </section>
+
+  <section id="spell-library-window" class="glass-panel" hidden>
+    <header class="settings-heading"><div class="creature-heading"><h1>Knihovna</h1><p id="spell-library-creature"></p></div><button type="button" id="spell-library-close" aria-label="Zavřít knihovnu">×</button></header>
+    <div id="spell-library-content">
+      <div id="spell-library-search"></div>
+      <details>
+        <summary>Vytvořit vlastní kouzlo</summary>
+        <form id="spell-library-custom" class="bestiary-form">
+          <label class="field">Název<input name="name" required /></label>
+          <div class="row"><label class="field">Úroveň<input name="level" type="number" min="0" max="9" value="0" required /></label>
+          <label class="field">Sesílání<select name="castingTime"><option value="action">Akce</option><option value="bonus">Bonus</option><option value="reaction">Reakce</option></select></label></div>
+          <label class="field">Popis<textarea name="description"></textarea></label>
+          <label class="field">Hody<textarea name="rolls" placeholder="zásah = 1d20+5&#10;zranění = 2d6"></textarea></label>
+          <button type="submit">Přidat do knihovny</button>
+        </form>
+      </details>
+      <p id="spell-library-status" role="status" hidden></p>
+      <div class="library-sort">
+        <button type="button" class="icon-button" id="spell-library-az" aria-label="Řadit A–Z" title="Řadit A–Z"><img src="icons/arrow-down-a-z.svg" alt="" /></button>
+        <button type="button" class="icon-button" id="spell-library-za" aria-label="Řadit Z–A" title="Řadit Z–A"><img src="icons/arrow-up-z-a.svg" alt="" /></button>
+      </div>
+      <div id="spell-library-tiles" class="creature-action-grid"></div>
     </div>
   </section>
 
@@ -1057,7 +1115,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.39</p>
+      <p class="app-version">Verze 0.12.40</p>
       </div>
     </div>
   </section>
@@ -1133,7 +1191,7 @@
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.39";
     import { listenForD20Effects } from "./critical-hit.js?v=0.12.39";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker } from "./bestiary.js?v=0.12.39";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.40";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.39";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js?v=0.12.39";
@@ -1151,8 +1209,9 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.39";
+    const APP_VERSION = "0.12.40";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
+    const SPELL_LIBRARY_WINDOW_PREFIX = "com.custom.screenchat.spellLibrary.";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
     const GAME_BAR_HEIGHT = 48;
     const GAMES = {
@@ -1217,6 +1276,10 @@
       document.getElementById("popover-ui").style.display = "none";
       document.getElementById("token-picker").hidden = false;
     }
+    if (mode === "spell-library") {
+      document.getElementById("popover-ui").style.display = "none";
+      document.getElementById("spell-library-window").hidden = false;
+    }
     const gameKey = urlParams.get("game");
     const game = mode === "game" && Object.hasOwn(GAMES, gameKey) ? GAMES[gameKey] : null;
     if (game) {
@@ -1256,9 +1319,31 @@
         const id = instance ? BESTIARY_WINDOW_PREFIX + instance : PANEL_IDS.bestiary;
         initBestiaryWindow(OBR, urlParams, {
           mobile, id,
+          openSpellLibrary: mobile ? undefined : async (creature) => {
+            const instance = crypto.randomUUID();
+            sessionStorage.setItem(SPELL_LIBRARY_WINDOW_PREFIX + instance, JSON.stringify(creature));
+            const [vw, vh] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
+            const width = Math.min(520, vw - 32);
+            const height = Math.min(560, vh - 32);
+            await OBR.popover.open(panelWindowOptions("spell-library", width, height, (vw - width) / 2,
+              (vh - height) / 2, { creature: creature.id, instance }, SPELL_LIBRARY_WINDOW_PREFIX + instance));
+          },
           bindDrag: (header, draft, onError) => initPanelDrag("bestiary", header,
             () => ({ ...draft(), ...(instance ? { instance } : {}) }), onError, id)
         });
+      } else if (mode === "spell-library") {
+        const instance = urlParams.get("instance");
+        const creature = urlParams.get("creature");
+        const id = SPELL_LIBRARY_WINDOW_PREFIX + instance;
+        let snapshot;
+        try { snapshot = JSON.parse(sessionStorage.getItem(id)); } catch (error) { console.error(error); }
+        initSpellLibrary(OBR, creature, snapshot);
+        document.getElementById("spell-library-close").addEventListener("click", () => {
+          sessionStorage.removeItem(id);
+          OBR.popover.close(id).catch(console.error);
+        });
+        bindFloatingPanel("spell-library", document.querySelector("#spell-library-window header"),
+          document.getElementById("spell-library-content"), () => ({ creature, instance }), id);
       } else if (mode === "chess") {
         initChessWindow(OBR, urlParams, bindFloatingPanel).catch(console.error);
       } else if (mode === "token-picker") {
@@ -1796,6 +1881,12 @@
             bestiaryPage.search = "?mode=bestiary";
             return options?.id === id && options.url?.startsWith(bestiaryPage.href + "&") &&
               new URL(options.url).searchParams.get("instance") === id.slice(BESTIARY_WINDOW_PREFIX.length);
+          }
+          if (typeof id === "string" && id.startsWith(SPELL_LIBRARY_WINDOW_PREFIX)) {
+            const page = new URL(window.location.href);
+            page.search = "?mode=spell-library";
+            return options?.id === id && options.url?.startsWith(page.href + "&") &&
+              new URL(options.url).searchParams.get("instance") === id.slice(SPELL_LIBRARY_WINDOW_PREFIX.length);
           }
           if (typeof id === "string" && id.startsWith("com.custom.screenchat.chess.")) {
             const chessPage = new URL(window.location.href);
