@@ -1686,10 +1686,14 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         }
       }
       const name = `${creature.name} · ${label}`;
+      const detail = document.createElement("span");
+      detail.className = "creature-result-detail";
+      detail.textContent = `${name} = ${result.detail} = `;
+      detail.title = detail.textContent;
       const total = document.createElement("strong");
       total.className = "dice-total";
       total.textContent = result.total;
-      resultOutput.replaceChildren(`${name} = ${result.detail} = `, total);
+      resultOutput.replaceChildren(detail, total);
       report("");
       try {
         recordDiceHistory(OBR.player.id, [{ label: name, detail: result.detail, total: result.total }]);

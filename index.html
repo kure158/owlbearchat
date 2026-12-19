@@ -166,7 +166,9 @@
     #creature-rolls { margin: 5px 0; }
     #creature-rolls[hidden] { display: none; }
     #creature-rolls button { text-align: left; }
-    #creature-result { display: block; min-height: 2.8em; margin-top: 5px; color: var(--text); }
+    #creature-result { display: flex; flex: 1; align-items: baseline; gap: 3px; min-width: 0; min-height: 2.8em; margin-top: 5px; color: var(--text); }
+    #creature-result .creature-result-detail { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: clamp(0.52rem, 2.2vw, 0.72rem); }
+    #creature-result .dice-total { flex-shrink: 0; font-size: 0.85rem; }
     .creature-action-rolls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 3px; }
     .creature-action-roll { position: relative; display: inline-flex; min-width: 0; }
     .creature-roll-gap { flex: 0 0 auto; }
@@ -183,7 +185,7 @@
     #token-picker-list li { height: 30px; }
     #token-picker-list button { width: 100%; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .creature-nav { width: fit-content; max-width: 100%; flex-wrap: wrap; }
-    .creature-card-top { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 4px; }
+    .creature-card-top { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
     .creature-card-main { flex: 1; min-width: 0; padding-top: 5px; }
     .creature-tabs-row { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
     .creature-quick-bar { display: flex; flex: 1 1 auto; min-width: max-content; max-width: 100%; align-items: center; gap: 6px; }
@@ -233,8 +235,8 @@
     .creature-action-tile:not(:has(.creature-action-rolls > *)) .creature-action-rolls { display: none; }
     #creature-card { display: flow-root; }
     #creature-card[hidden] { display: none; }
-    #creature-slot-summary { flex: 0 0 auto; padding: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 0.52rem; line-height: 1; }
-    #creature-slot-summary-grid { --slot-column-width: 43px; display: flex; gap: 2px; }
+    #creature-slot-summary { flex: 0 0 auto; align-self: stretch; padding: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--muted); font-size: 0.52rem; line-height: 1; }
+    #creature-slot-summary-grid { --slot-column-width: 43px; display: flex; gap: 0; }
     .creature-slot-column { display: grid; align-content: start; width: var(--slot-column-width); min-width: 0; }
     .creature-slot-summary-row { display: flex; align-items: center; gap: 1px; min-width: 0; min-height: 12px; }
     .creature-slot-summary-row > strong { flex: 0 0 auto; }
@@ -1152,7 +1154,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.42</p>
+      <p class="app-version">Verze 0.12.43</p>
       </div>
     </div>
   </section>
@@ -1228,7 +1230,7 @@
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.39";
     import { listenForD20Effects } from "./critical-hit.js?v=0.12.39";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.42";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.43";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.39";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js?v=0.12.39";
@@ -1246,7 +1248,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.42";
+    const APP_VERSION = "0.12.43";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const SPELL_LIBRARY_WINDOW_PREFIX = "com.custom.screenchat.spellLibrary.";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
