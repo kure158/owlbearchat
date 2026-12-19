@@ -773,9 +773,13 @@ function preparedSpells(key, creature) {
   try { stored = JSON.parse(localStorage.getItem(key)); } catch { /* Fall back to the imported library. */ }
   stored = validPreparedSpells(stored ?? creature.spellLibrary);
   const base = cardSpells(creature);
-  return [...base.map((spell) => ({
-    ...spell, enabled: stored.find(({ id }) => id === spell.id)?.enabled ?? true
-  })), ...stored.filter((spell) => !spell.fromCard && !base.some(({ id }) => id === spell.id))];
+  return [...base.map((spell) => {
+    const saved = stored.find(({ id }) => id === spell.id);
+    return {
+      ...spell, enabled: saved?.deleted ? false : saved?.enabled ?? true,
+      ...(saved?.deleted ? { deleted: true } : {})
+    };
+  }), ...stored.filter((spell) => !spell.fromCard && !base.some(({ id }) => id === spell.id))];
 }
 
 function activeSpellActions(key, creature) {
@@ -785,7 +789,7 @@ function activeSpellActions(key, creature) {
     entries: section.entries.filter((entry) => !hidden.some((spell) => spell.id === spellEntryKey(entry)))
   })).filter((section) => section.entries.length);
   const rolls = creature.rolls.filter((roll) => !hidden.some((spell) => spell.rolls.includes(roll)));
-  const added = prepared.filter((spell) => !spell.fromCard && spell.enabled);
+  const added = prepared.filter((spell) => !spell.fromCard && spell.enabled && !spell.deleted);
   const entryRolls = new Map(added.map(({ entry, rolls }) => [entry, rolls]));
   if (added.length) {
     const actions = sections.find(({ title }) => title === "Akce");
@@ -931,15 +935,15 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
   };
   const addSpell = (spell) => {
     const spells = preparedSpells(key, currentCreature());
-    if (spells.some(({ id }) => id === spell.id)) {
+    if (spells.some(({ id, deleted }) => id === spell.id && !deleted)) {
       showStatus(status, "Kouzlo již je v knihovně.");
       return;
     }
-    write([...spells, { ...spell, enabled: false }]);
+    write([...spells.filter(({ id }) => id !== spell.id), { ...spell, enabled: false }]);
     showStatus(status, "");
   };
   const render = () => {
-    const spells = preparedSpells(key, currentCreature());
+    const spells = preparedSpells(key, currentCreature()).filter((spell) => !spell.deleted);
     spells.sort((a, b) => a.entry.label.localeCompare(b.entry.label, "cs") * (descending ? -1 : 1));
     container.replaceChildren();
     for (const spell of spells) {
@@ -969,6 +973,27 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
       meta.className = "creature-action-meta";
       const controls = document.createElement("span");
       controls.className = "creature-level-controls";
+      const footer = document.createElement("div");
+      footer.className = "library-spell-footer";
+      const remove = button(footer, "", () => {
+        try {
+          const spells = preparedSpells(key, currentCreature());
+          write(spells.flatMap((item) => item.id !== spell.id ? [item] :
+            item.fromCard ? [{ ...item, enabled: false, deleted: true }] : []));
+          showStatus(status, "");
+        } catch (error) {
+          console.error(error);
+          showStatus(status, "Kouzlo se nepodařilo smazat.");
+        }
+      });
+      remove.className = "icon-button danger-btn library-spell-remove";
+      remove.title = `Smazat kouzlo · ${spell.entry.label}`;
+      remove.setAttribute("aria-label", remove.title);
+      const trash = document.createElement("span");
+      trash.className = "trash-icon";
+      trash.setAttribute("aria-hidden", "true");
+      remove.append(trash);
+      footer.append(controls);
       const indicators = (rules) => {
         const category = spell.entry.actionKind ?? spell.section;
         tile.dataset.castingTime = rules.castingTime ?? (category === "Reakce" ? "reaction" :
@@ -1003,7 +1028,7 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
           }
         }).catch(console.error);
       }
-      tile.append(heading, meta, controls);
+      tile.append(heading, meta, footer);
       container.append(tile);
     }
     applyFilter();
@@ -1423,7 +1448,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     } catch (error) { console.error(error); }
   }
   let editorState = detached ?? resumed;
-  let criticalMarker;
+  let criticalPending = false;
   let creature;
   let request = 0;
   let edited;
@@ -1470,10 +1495,18 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   ];
   const slotSummaryGrid = get("creature-slot-summary-grid");
   const cardTop = get("creature-card-top");
+  const cardMain = cardTop.querySelector(".creature-card-main");
+  const tabsRow = cardTop.querySelector(".creature-tabs-row");
   const nav = card.querySelector(".creature-nav");
   const quickRolls = card.querySelector(".creature-quick-rolls");
   let slotRows = [];
-  let slotColumnCount = 0;
+  let slotLayout = "";
+  const slotColumn = (rows) => {
+    const column = document.createElement("div");
+    column.className = "creature-slot-column";
+    column.append(...rows);
+    return column;
+  };
   const layoutSlotSummary = (force = false) => {
     if (!slotRows.length) return;
     const gridStyle = getComputedStyle(slotSummaryGrid);
@@ -1489,27 +1522,67 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         .reduce((width, property) => width + parseFloat(navStyle[property]), 0);
     const available = cardTop.clientWidth - navWidth - quickRolls.offsetWidth - libraryButton.offsetWidth -
       6 - 5 - (libraryButton.hidden ? 0 : 6) - borderAndPadding;
-    const maximum = Math.max(2, Math.floor((available + gap) / (columnWidth + gap)));
-    const count = Math.min(maximum, 2 + Math.ceil(Math.max(0, slotRows.length - 9) / 5));
-    if (!force && count === slotColumnCount) return;
-    slotColumnCount = count;
-    const columns = [slotRows.slice(0, 4), slotRows.slice(4, 9)];
-    while (columns.length < count) columns.push([]);
-    for (const row of slotRows.slice(9)) {
-      const column = columns.slice(2).find((items) => items.length < 5) ??
-        columns.reduce((shortest, items) => items.length < shortest.length ? items : shortest);
-      column.push(row);
+    const maximum = Math.min(slotRows.length, cardTop.clientWidth ? Math.max(1,
+      Math.floor((available + gap) / (columnWidth + gap))) : 2);
+    if (force) slotSummaryGrid.replaceChildren(slotColumn(slotRows));
+    const heights = slotRows.map((row) => row.offsetHeight || 12);
+    const setWidth = (count) => {
+      slotSummaryGrid.style.width = `${count * columnWidth + (count - 1) * gap}px`;
+    };
+    const verticalPadding = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"]
+      .reduce((height, property) => height + parseFloat(summaryStyle[property]), 0);
+    const outerHeight = (element) => {
+      if (element.hidden) return 0;
+      const style = getComputedStyle(element);
+      return element.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+    };
+    const availableHeight = () => {
+      if (!cardTop.clientWidth) return 60;
+      const style = getComputedStyle(cardMain);
+      const mainHeight = tabsRow.offsetHeight + Math.max(outerHeight(resultOutput), outerHeight(filterButton)) +
+        parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      return Math.max(...heights, Math.floor(mainHeight - verticalPadding));
+    };
+    const pack = (height) => {
+      const columns = [[]];
+      let used = 0;
+      for (const [index, row] of slotRows.entries()) {
+        if (used && used + heights[index] > height) {
+          columns.push([]);
+          used = 0;
+        }
+        columns.at(-1).push(row);
+        used += heights[index];
+      }
+      return columns;
+    };
+    let count = maximum;
+    for (let candidate = 1; candidate <= maximum; candidate++) {
+      setWidth(candidate);
+      const columns = pack(availableHeight());
+      if (columns.length <= candidate) {
+        count = columns.length;
+        break;
+      }
     }
-    slotSummaryGrid.replaceChildren(...columns.map((rows) => {
-      const column = document.createElement("div");
-      column.className = "creature-slot-column";
-      column.append(...rows);
-      return column;
-    }));
+    setWidth(count);
+    let height = availableHeight();
+    let upper = Math.max(height, heights.reduce((sum, size) => sum + size, 0));
+    while (height < upper) {
+      const middle = Math.floor((height + upper) / 2);
+      if (pack(middle).length > count) height = middle + 1;
+      else upper = middle;
+    }
+    const columns = pack(height);
+    setWidth(columns.length);
+    const layout = columns.map((rows) => rows.length).join(",");
+    if (!force && slotLayout === layout) return;
+    slotLayout = layout;
+    slotSummaryGrid.replaceChildren(...columns.map(slotColumn));
   };
   if (typeof ResizeObserver !== "undefined") {
     const observer = new ResizeObserver(() => layoutSlotSummary());
-    for (const element of [cardTop, nav, quickRolls, libraryButton]) observer.observe(element);
+    for (const element of [cardTop, tabsRow, resultOutput, filterButton, nav, quickRolls, libraryButton]) observer.observe(element);
   }
   window.addEventListener("resize", () => layoutSlotSummary());
   const updateSlotSummary = () => {
@@ -1653,34 +1726,27 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   }
   fitContent();
 
-  const clearCritical = () => {
-    if (criticalMarker) criticalMarker.hidden = true;
-    criticalMarker = undefined;
-  };
-  const performRoll = async (formula, label, mode, actionMarker, canDoubleDice = true) => {
+  const performRoll = async (formula, label, mode, isAction, canDoubleDice = true) => {
     if (!creature) return;
     try {
       const parsed = parseDiceFormula(formula);
       const singleD20 = parsed.dice.size === 1 && parsed.dice.get(20) === 1;
-      const critical = Boolean(actionMarker && criticalMarker && canDoubleDice && !singleD20 && !mode);
+      const critical = Boolean(isAction && criticalPending && canDoubleDice && !singleD20 && !mode);
       if (critical) {
         parsed.dice = new Map([...parsed.dice].map(([sides, count]) => [sides, count * 2]));
       } else if (mode && singleD20) {
         parsed.dice.set(20, 2);
       }
       const result = rollDice(parsed, mode);
-      const face = actionMarker && singleD20 ? result.groups[0].kept : undefined;
+      const face = isAction && singleD20 ? result.groups[0].kept : undefined;
       const d20Faces = [1, 20].includes(face) ? [face] : [];
-      if (actionMarker) {
-        if (critical || singleD20) clearCritical();
+      if (isAction) {
+        if (critical || singleD20) criticalPending = false;
         if (critical) {
           const dice = [...parsed.dice].map(([sides, count]) => `${count}d${sides}`).join("+");
           result.detail = `${dice}${parsed.bonus ? signed(parsed.bonus) : ""} · ${result.detail}`;
         }
-        if (singleD20 && result.groups[0].kept === 20) {
-          actionMarker.hidden = false;
-          criticalMarker = actionMarker;
-        }
+        if (face === 20) criticalPending = true;
         if (!mobile && !detached && d20Faces.length) {
           announceD20Effect(OBR, face).catch(console.error);
         }
@@ -1693,7 +1759,16 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       const total = document.createElement("strong");
       total.className = "dice-total";
       total.textContent = result.total;
-      resultOutput.replaceChildren(detail, total);
+      const totalGroup = document.createElement("span");
+      totalGroup.className = "creature-result-total";
+      totalGroup.append(total);
+      if (criticalPending) {
+        const marker = document.createElement("span");
+        marker.className = "creature-critical-result";
+        marker.textContent = "Kritický zásah!";
+        totalGroup.append(marker);
+      }
+      resultOutput.replaceChildren(detail, totalGroup);
       report("");
       try {
         recordDiceHistory(OBR.player.id, [{ label: name, detail: result.detail, total: result.total }]);
@@ -1784,11 +1859,10 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       report("Bonus se nepodařilo uložit.");
     }
   });
-  const quickCritical = get("creature-quick-critical");
   for (const control of card.querySelectorAll("[data-quick-roll]")) {
     const type = control.dataset.quickRoll;
     const run = (mode) => performRoll(
-      `1d20${signed(getQuickBonus(type))}`, control.getAttribute("aria-label"), mode, quickCritical
+      `1d20${signed(getQuickBonus(type))}`, control.getAttribute("aria-label"), mode, true
     );
     control.addEventListener("click", () => {
       closeRoll();
@@ -1985,7 +2059,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     closePopup(actionDetails);
     closeRoll();
     for (const element of [stats, actions, bonus, special, rolls]) element.replaceChildren();
-    clearCritical();
+    criticalPending = false;
     resultOutput.textContent = "";
     const used = new Set();
 
@@ -2000,11 +2074,10 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         return;
       }
       const target = isAction ? document.createElement("span") : parent;
-      const marker = isAction ? document.createElement("span") : undefined;
       const control = button(target, caption, () => {
         closeRoll();
         const healing = /(?:heal(?:ing)?|léčení|uzdravení)/i.test(roll.label.split(" · ").at(-1));
-        performRoll(roll.formula, roll.label, "", marker, canDoubleDice && !healing);
+        performRoll(roll.formula, roll.label, "", isAction, canDoubleDice && !healing);
         afterRoll?.();
       });
       control.title = `${roll.label} · ${roll.formula}`;
@@ -2019,14 +2092,10 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       let parsed;
       try { parsed = parseDiceFormula(roll.formula); } catch { /* Older records may contain invalid formulas. */ }
       if (!detached && parsed?.dice.size === 1 && parsed.dice.get(20) === 1) {
-        bindRollOptions(control, () => showRoll(control, (mode) => performRoll(roll.formula, roll.label, mode, marker)));
+        bindRollOptions(control, () => showRoll(control, (mode) => performRoll(roll.formula, roll.label, mode, isAction)));
       }
-      if (marker) {
+      if (isAction) {
         target.className = "creature-action-roll";
-        marker.className = "critical-hit";
-        marker.textContent = "Kritický zásah";
-        marker.hidden = true;
-        target.append(marker);
         parent.append(target);
       }
     };

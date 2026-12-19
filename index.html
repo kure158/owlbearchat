@@ -166,32 +166,27 @@
     #creature-rolls { margin: 5px 0; }
     #creature-rolls[hidden] { display: none; }
     #creature-rolls button { text-align: left; }
-    #creature-result { display: flex; flex: 1; align-items: baseline; gap: 3px; min-width: 0; min-height: 2.8em; margin-top: 5px; color: var(--text); }
-    #creature-result .creature-result-detail { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: clamp(0.52rem, 2.2vw, 0.72rem); }
-    #creature-result .dice-total { flex-shrink: 0; font-size: 0.85rem; }
+    #creature-result { display: block; flex: 1; min-width: 0; min-height: 2.8em; margin-top: 5px; color: var(--text); overflow-wrap: anywhere; }
+    #creature-result .creature-result-detail { font-size: clamp(0.52rem, 2.2vw, 0.72rem); }
+    #creature-result .creature-result-total { display: inline-block; white-space: nowrap; }
+    #creature-result .dice-total { font-size: 0.85rem; }
+    #creature-result .creature-critical-result { margin-inline-start: 4px; color: var(--danger); font-size: 0.72rem; font-weight: 700; }
     .creature-action-rolls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 3px; }
     .creature-action-roll { position: relative; display: inline-flex; min-width: 0; }
     .creature-roll-gap { flex: 0 0 auto; }
     .spell-match-full { display: block; white-space: normal; overflow-wrap: anywhere; color: var(--text); }
     #creature-matches { max-width: 100%; }
-    .critical-hit {
-      position: absolute; top: 100%; left: 0; white-space: nowrap; z-index: 3;
-      background: var(--surface-2); border-radius: 3px; padding: 1px 2px;
-      color: var(--danger); font-weight: 700; font-size: 0.72rem; pointer-events: none;
-    }
-    .critical-hit[hidden] { display: none; }
     #token-picker { height: 100%; }
     #token-picker-list { overflow-y: auto; margin: 0; padding: 0; list-style: none; }
     #token-picker-list li { height: 30px; }
     #token-picker-list button { width: 100%; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .creature-nav { width: fit-content; max-width: 100%; flex-wrap: wrap; }
     .creature-card-top { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
-    .creature-card-main { flex: 1; min-width: 0; padding-top: 5px; }
+    .creature-card-main { display: flex; flex-direction: column; align-self: stretch; flex: 1; min-width: 0; padding-top: 5px; }
     .creature-tabs-row { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
     .creature-quick-bar { display: flex; flex: 1 1 auto; min-width: max-content; max-width: 100%; align-items: center; gap: 6px; }
     .creature-quick-rolls { display: inline-flex; align-items: center; gap: 3px; }
     #creature-spellbook { margin-inline-start: auto; }
-    #creature-quick-critical { margin-inline-start: 3px; white-space: nowrap; color: var(--danger); font-size: 0.72rem; font-weight: 700; }
     .creature-quick-rolls .icon-button:hover img { filter: invert(81%) sepia(43%) saturate(750%) hue-rotate(82deg) brightness(101%); }
     @media (max-width: 475px) {
       .creature-nav [role="tab"] { padding-inline: 3px; font-size: 0.72rem; }
@@ -231,13 +226,12 @@
     .creature-action-open::after { content: ""; position: absolute; inset: 0; }
     .creature-action-tile .creature-action-rolls { position: relative; pointer-events: none; }
     .creature-action-tile .creature-action-rolls button { pointer-events: auto; }
-    .creature-action-tile .critical-hit { white-space: nowrap; font-size: 0.6rem; }
     .creature-action-tile:not(:has(.creature-action-rolls > *)) .creature-action-rolls { display: none; }
     #creature-card { display: flow-root; }
     #creature-card[hidden] { display: none; }
     #creature-slot-summary { flex: 0 0 auto; align-self: stretch; padding: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--muted); font-size: 0.52rem; line-height: 1; }
     #creature-slot-summary-grid { --slot-column-width: 43px; display: flex; gap: 0; }
-    .creature-slot-column { display: grid; align-content: start; width: var(--slot-column-width); min-width: 0; }
+    .creature-slot-column { display: grid; align-content: start; flex: 0 0 var(--slot-column-width); width: var(--slot-column-width); min-width: 0; }
     .creature-slot-summary-row { display: flex; align-items: center; gap: 1px; min-width: 0; min-height: 12px; }
     .creature-slot-summary-row > strong { flex: 0 0 auto; }
     .creature-slot-summary-row > span { display: flex; flex-wrap: wrap; min-width: 0; }
@@ -262,6 +256,10 @@
     .library-spell-heading input { position: relative; z-index: 2; flex-shrink: 0; accent-color: var(--accent); margin: 2px 0; cursor: pointer; }
     .library-spell-heading .creature-action-open { min-width: 0; }
     .library-spell .creature-level-controls { pointer-events: none; }
+    .library-spell-footer { display: flex; align-items: flex-end; justify-content: space-between; gap: 3px; margin-top: auto; }
+    .library-spell-footer .creature-level-controls { margin-inline-start: auto; }
+    .library-spell-remove { position: relative; z-index: 2; padding: 2px; }
+    .library-spell-remove .trash-icon { width: 12px; height: 12px; }
     .library-spell-active { border-color: var(--accent-line); background: var(--accent-fill); }
     #spell-library-filter[aria-pressed="true"] img { filter: var(--accent-icon); }
     #spell-library-filter-menu button { display: block; width: 100%; margin: 2px 0; text-align: left; }
@@ -273,8 +271,8 @@
       .creature-quick-bar { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
       .creature-quick-rolls { flex-wrap: wrap; max-width: 100%; }
     }
-    .creature-result-row { display: flex; align-items: start; justify-content: space-between; gap: 4px; }
-    .creature-result-row .icon-button { margin-top: 5px; }
+    .creature-result-row { display: flex; flex: 1; align-items: start; justify-content: space-between; gap: 4px; }
+    .creature-result-row .icon-button { align-self: flex-end; margin-top: 5px; }
     .creature-result-row .icon-button[aria-pressed="true"] img { filter: var(--accent-icon); }
     #creature-filter-menu button { display: block; width: 100%; margin: 2px 0; text-align: left; }
     #creature-filter-levels { overscroll-behavior: contain; }
@@ -990,7 +988,6 @@
             <button type="button" class="icon-button" data-quick-roll="melee" title="Útok na blízko" aria-label="Útok na blízko"><img src="icons/sword.svg" alt="" /></button>
             <button type="button" class="icon-button" data-quick-roll="ranged" title="Útok na dálku" aria-label="Útok na dálku"><img src="icons/bow-arrow.svg" alt="" /></button>
             <button type="button" class="icon-button" data-quick-roll="spell" title="Útok kouzlem" aria-label="Útok kouzlem"><img src="icons/wand.svg" alt="" /></button>
-            <span id="creature-quick-critical" role="status" hidden>Kritický zásah!</span>
           </div>
           <button type="button" class="icon-button" id="creature-spellbook" title="Knihovna kouzel" aria-label="Knihovna kouzel"><img src="icons/spellbook.svg" alt="" /></button>
           </div>
@@ -999,10 +996,10 @@
           <output id="creature-result" aria-live="polite"></output>
           <button type="button" class="icon-button" id="creature-filter" aria-label="Filtr akcí" aria-controls="creature-filter-menu" aria-pressed="false" hidden><img src="icons/funnel.svg" alt="" /></button>
         </div>
-        <p id="creature-filter-empty" role="status" hidden>Tomuto filtru neodpovídá žádná akce.</p>
         </div>
         <aside id="creature-slot-summary" aria-label="Spell sloty"><div id="creature-slot-summary-grid"></div></aside>
         </div>
+        <p id="creature-filter-empty" role="status" hidden>Tomuto filtru neodpovídá žádná akce.</p>
         <section id="creature-page-general" role="tabpanel" aria-labelledby="creature-tab-general">
           <div id="creature-stats"></div>
           <dl id="creature-facts"><dd><input id="creature-level" type="number" min="1" max="20" step="1" placeholder="–" /></dd></dl>
@@ -1154,7 +1151,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.43</p>
+      <p class="app-version">Verze 0.12.44</p>
       </div>
     </div>
   </section>
@@ -1230,7 +1227,7 @@
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.39";
     import { listenForD20Effects } from "./critical-hit.js?v=0.12.39";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.43";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.44";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.39";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js?v=0.12.39";
@@ -1248,7 +1245,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.43";
+    const APP_VERSION = "0.12.44";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const SPELL_LIBRARY_WINDOW_PREFIX = "com.custom.screenchat.spellLibrary.";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
