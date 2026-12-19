@@ -24,7 +24,7 @@ export function relayOrigin(value) {
   }
 }
 
-export async function initMobileHost(OBR, publishMessage, chatMessages, clearMessages) {
+export async function initMobileHost(OBR, publishMessage, chatMessages, clearMessages, feed) {
   const localConnectionId = await OBR.player.getConnectionId();
   const profileKey = `com.custom.screenchat.mobileSession.${JSON.stringify([OBR.room.id, OBR.player.id])}`;
   const loadProfile = () => {
@@ -40,7 +40,7 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
   let profile = loadProfile();
   let role = await OBR.player.getRole();
   let connection;
-  let latestMetadata;
+  let latestMessages;
   let state = {};
   let retryTimer;
   let retryDelay = 1000;
@@ -86,13 +86,14 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
     retryTimer = setTimeout(connect, retryDelay);
     retryDelay = Math.min(retryDelay * 2, 30000);
   };
-  const sendMessages = (metadata) => {
-    latestMetadata = metadata;
+  const sendMessages = (items) => {
+    latestMessages = items;
     if (!state.invite || connection?.readyState !== WebSocket.OPEN) return;
-    const messages = chatMessages(metadata).map(mobileMessage);
+    const messages = items.map(mobileMessage);
     connection.send(JSON.stringify({ type: "messages", messages }));
   };
-  OBR.room.onMetadataChange(sendMessages);
+  if (feed) feed.subscribe(sendMessages);
+  else OBR.room.onMetadataChange((metadata) => sendMessages(chatMessages(metadata)));
   OBR.player.onChange((player) => {
     if (role === player.role) return;
     role = player.role;
@@ -199,12 +200,12 @@ export async function initMobileHost(OBR, publishMessage, chatMessages, clearMes
         const gmInvite = new URL("/", base);
         gmInvite.hash = message.gmInvite;
         try {
-          const initial = latestMetadata ?? await OBR.room.getMetadata();
+          const initial = latestMessages ?? chatMessages(await OBR.room.getMetadata());
           if (connection !== socket) return;
           clearTimeout(timeout);
           retryDelay = 1000;
           report({ configured: true, origin, invite: invite.href, gmInvite: gmInvite.href });
-          sendMessages(latestMetadata ?? initial);
+          sendMessages(latestMessages ?? initial);
         } catch {
           if (connection === socket) retry("Zprávy z Owlbearu se nepodařilo načíst. Zkouším znovu…");
         }

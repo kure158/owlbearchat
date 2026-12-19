@@ -1175,7 +1175,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.47</p>
+      <p class="app-version">Verze 0.12.48</p>
       </div>
     </div>
   </section>
@@ -1253,10 +1253,11 @@
     import { listenForD20Effects } from "./critical-hit.js?v=0.12.47";
     import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.47";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js?v=0.12.47";
-    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.47";
+    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.48";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js?v=0.12.39";
     import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.47";
     import { createId, withBrowserLock } from "./browser-compat.js?v=0.12.47";
+    import { CHAT_CHANNEL, createChatFeed } from "./chat-feed.js?v=0.12.48";
 
     const META_KEY = "com.custom.screenchat.activeMessages";
     const SPELL_MOVE_CHANNEL = "com.custom.screenchat.spellMove";
@@ -1270,7 +1271,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.47";
+    const APP_VERSION = "0.12.48";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const SPELL_LIBRARY_WINDOW_PREFIX = "com.custom.screenchat.spellLibrary.";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
@@ -1461,7 +1462,6 @@
       anchor.classList.toggle("align-bottom", layout.align === "flex-end");
 
       let expiryTimer;
-      let metadata;
       let requestedHeight;
       let resize = Promise.resolve();
       const maxHeight = Number(urlParams.get("maxHeight")) || layout.height;
@@ -1482,12 +1482,13 @@
 
       const removeMessageFromRoom = async (id) => {
         const playerRole = await OBR.player.getRole();
-        const meta = await OBR.room.getMetadata();
-        const messages = activeMessages(meta);
-        const item = messages.find((message) => message.id === id);
+        const item = feed.messages().find((message) => message.id === id);
         if (!item || !canRemove(item, playerRole)) return;
-        const next = messages.filter((message) => message.id !== id);
-        await OBR.room.setMetadata({ [META_KEY]: next });
+        await sendRoomChange({ type: "remove", ids: [id] }, async () => {
+          const meta = await OBR.room.getMetadata();
+          await OBR.room.setMetadata({ [META_KEY]: activeMessages(meta).filter((message) => message.id !== id) });
+        });
+        feed.remove([id]);
       };
 
       const renderMessages = (list) => {
@@ -1586,28 +1587,27 @@
         return el;
       };
 
-      const syncFromMetadata = (nextMetadata) => {
-        metadata = nextMetadata;
-        const messages = chatMessages(metadata);
+      const feed = createChatFeed(OBR, META_KEY);
+      const syncMessages = (messages) => {
         renderMessages(messages);
         clearTimeout(expiryTimer);
         const nextExpiry = Math.min(...messages
           .filter((message) => message.duration > 0)
           .map((message) => message.deliveredAt + message.duration));
         if (Number.isFinite(nextExpiry)) {
-          expiryTimer = setTimeout(() => syncFromMetadata(metadata), Math.max(0, nextExpiry - Date.now()));
+          expiryTimer = setTimeout(() => syncMessages(feed.messages()), Math.max(0, nextExpiry - Date.now()));
         }
       };
 
       OBR.player.onChange((player) => {
         if (role === player.role) return;
         role = player.role;
-        if (metadata) renderMessages(chatMessages(metadata));
+        renderMessages(feed.messages());
       });
       watchTemporaryModeration(() => {
-        if (metadata) renderMessages(chatMessages(metadata));
+        renderMessages(feed.messages());
       });
-      await watchMetadata(syncFromMetadata);
+      feed.subscribe(syncMessages);
     }
 
     function activeMessages(metadata) {
@@ -1623,14 +1623,37 @@
       return withBrowserLock(`${META_KEY}.${OBR.room.id}`, update);
     }
 
+    async function sendRoomChange(data, update, isConnected = () => true) {
+      const results = await Promise.allSettled([
+        Promise.resolve().then(() => updateRoomMessages(update)),
+        Promise.resolve().then(() => {
+          if (!isConnected()) throw new Error("Chat connection closed");
+          return OBR.broadcast.sendMessage(CHAT_CHANNEL, data, { destination: "ALL" });
+        })
+      ]);
+      if (results.every(({ status }) => status === "rejected")) throw results[0].reason;
+      for (const result of results) {
+        if (result.status === "rejected") console.warn("Přenos zprávy", result.reason);
+      }
+    }
+
     async function publishMessage(message, isConnected = () => true) {
-      return updateRoomMessages(async () => {
+      if (!isConnected()) throw new Error("Chat connection closed");
+      const item = { ...message, id: createId(), deliveredAt: Date.now() };
+      await sendRoomChange({ type: "message", item }, async () => {
         const metadata = await OBR.room.getMetadata();
         if (!isConnected()) throw new Error("Chat connection closed");
-        const item = { ...message, id: createId(), deliveredAt: Date.now() };
         await OBR.room.setMetadata({ [META_KEY]: [...activeMessages(metadata), item] });
-        return item;
-      });
+      }, isConnected);
+      return item;
+    }
+
+    async function clearRoomMessages(isConnected = () => true) {
+      if (!isConnected()) throw new Error("Chat connection closed");
+      await sendRoomChange({ type: "clear" }, async () => {
+        if (!isConnected()) throw new Error("Chat connection closed");
+        await OBR.room.setMetadata({ [META_KEY]: [] });
+      }, isConnected);
     }
 
     function chatMessages(metadata) {
@@ -1856,16 +1879,6 @@
       });
     }
 
-    async function watchMetadata(onChange) {
-      let receivedUpdate = false;
-      OBR.room.onMetadataChange((metadata) => {
-        receivedUpdate = true;
-        onChange(metadata);
-      });
-      const metadata = await OBR.room.getMetadata();
-      if (!receivedUpdate) onChange(metadata);
-    }
-
     function readStorage(key, fallback, storageName = "localStorage") {
       try {
         return JSON.parse(window[storageName].getItem(key)) ?? fallback;
@@ -1929,11 +1942,12 @@
       listenForDiceRolls(OBR);
       listenForChess(OBR).catch(console.error);
       initTokenMenus(OBR, (token) => openPanel("token-picker", { token })).catch(console.error);
-      const clearMessages = (isConnected) => updateRoomMessages(async () => {
-        if (!isConnected()) throw new Error("Chat connection closed");
-        await OBR.room.setMetadata({ [META_KEY]: [] });
-      });
-      initMobileHost(OBR, publishMessage, chatMessages, clearMessages).catch(console.error);
+      const feed = createChatFeed(OBR, META_KEY, { serveSnapshots: true });
+      const clearMessages = async (isConnected) => {
+        await clearRoomMessages(isConnected);
+        feed.clear();
+      };
+      initMobileHost(OBR, publishMessage, chatMessages, clearMessages, feed).catch(console.error);
       const movingWindows = new Set();
       OBR.broadcast.onMessage(SPELL_MOVE_CHANNEL, async ({ data }) => {
         if (!data || movingWindows.has(data.id)) return;
@@ -1992,7 +2006,6 @@
       });
 
       let layout = normalizeLayout(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT));
-      let metadata;
       let openLayout;
       let expiryTimer;
       let updates = Promise.resolve();
@@ -2000,7 +2013,7 @@
       const refresh = () => {
         updates = updates.then(async () => {
           clearTimeout(expiryTimer);
-          const messages = chatMessages(metadata);
+          const messages = feed.messages();
           if (!messages.length) {
             if (openLayout) {
               await OBR.popover.close(OVERLAY_ID);
@@ -2035,10 +2048,7 @@
         refresh();
       });
 
-      await watchMetadata((nextMetadata) => {
-        metadata = nextMetadata;
-        refresh();
-      });
+      feed.subscribe(refresh);
     }
 
     async function openOverlay(layout) {
@@ -2503,7 +2513,11 @@
       hideAllButton.addEventListener("click", async () => {
         try {
           if (!canModerate(await OBR.player.getRole())) return;
-          await OBR.room.setMetadata({ [META_KEY]: [] });
+          if (mobile) await OBR.room.setMetadata({ [META_KEY]: [] });
+          else {
+            await clearRoomMessages();
+            feed.clear();
+          }
           showStatus("");
         } catch (error) {
           console.error(error);
@@ -2801,7 +2815,8 @@
         });
         renderHistory();
       }
-      watchMetadata((metadata) => rememberMessages(chatMessages(metadata))).catch(console.error);
+      const feed = createChatFeed(OBR, META_KEY, { useBroadcast: !mobile });
+      feed.subscribe(rememberMessages);
       return selectTab;
     }
 

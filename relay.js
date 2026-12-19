@@ -30,6 +30,7 @@ const pages = new Map([
   ["/mobile-host.js", ["mobile-host.js", javascript]],
   ["/mobile-protocol.js", ["mobile-protocol.js", javascript]],
   ["/browser-compat.js", ["browser-compat.js", javascript]],
+  ["/chat-feed.js", ["chat-feed.js", javascript]],
   ["/theme.css", ["theme.css", "text/css; charset=utf-8"]],
   ["/mobile.css", ["mobile.css", "text/css; charset=utf-8"]]
 ]);
