@@ -134,6 +134,7 @@
     .creature-description summary { color: var(--muted); cursor: pointer; }
     .creature-description { margin-bottom: 1.35em; }
     .creature-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+    .creature-slots[hidden] { display: none; }
     .creature-slots fieldset { margin: 0; padding: 3px 4px; min-width: 0; border: 1px solid var(--border); border-radius: 5px; }
     .creature-slots input { margin: 2px 1px; accent-color: var(--accent); }
     @media (max-width: 300px) {
@@ -230,6 +231,7 @@
     #creature-card { display: flow-root; }
     #creature-card[hidden] { display: none; }
     #creature-slot-summary { flex: 0 0 auto; align-self: stretch; padding: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--muted); font-size: 0.52rem; line-height: 1; }
+    #creature-slot-summary[hidden] { display: none; }
     #creature-slot-summary-grid { --slot-column-width: 43px; display: flex; gap: 0; }
     .creature-slot-column { display: grid; align-content: start; flex: 0 0 var(--slot-column-width); width: var(--slot-column-width); min-width: 0; }
     .creature-slot-summary-row { display: flex; align-items: center; gap: 1px; min-width: 0; min-height: 12px; }
@@ -237,6 +239,15 @@
     .creature-slot-summary-row > span { display: flex; flex-wrap: wrap; min-width: 0; }
     .creature-slot-summary-row img { width: 8px; height: 12px; transform: scale(1.7); }
     .creature-checkbox-editor { display: grid; gap: 3px; margin: 5px 0; }
+    .creature-slot-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(40px, 1fr)); gap: 4px; }
+    .creature-slot-settings-grid label { display: flex; align-items: center; gap: 3px; font-size: 0.8rem; }
+    .creature-slot-settings-grid input { width: auto; margin: 0; accent-color: var(--accent); }
+    .creature-fixed-bonus-group { display: grid; gap: 4px; min-width: 0; padding: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+    .creature-fixed-bonus-group > strong { color: var(--muted); font-size: 0.8rem; }
+    .creature-fixed-bonus-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px auto auto; align-items: center; gap: 4px; font-size: 0.73rem; }
+    .creature-fixed-bonus-row > label:first-child { overflow-wrap: anywhere; }
+    .creature-fixed-bonus-row input[type="number"] { min-width: 0; padding: 3px 4px; appearance: textfield; }
+    .creature-fixed-bonus-row input[type="number"]::-webkit-inner-spin-button { appearance: none; }
     .creature-checkbox-editor-row, .creature-bonus-editor-row { display: flex; gap: 4px; align-items: end; }
     .creature-checkbox-editor-row .field, .creature-bonus-editor-row .field { flex: 1; min-width: 0; }
     .creature-checkbox-editor-row .field:nth-child(2) { flex: 0 1 60px; }
@@ -245,6 +256,7 @@
     .creature-bonus-flag { display: flex; flex-direction: column; align-items: center; gap: 2px; }
     .creature-bonus-flag input { width: auto; margin: 0; accent-color: var(--accent); }
     #creature-skills-menu button img { vertical-align: middle; margin-right: 3px; }
+    .creature-stat-cell button img { width: 10px; height: 10px; vertical-align: middle; margin-right: 1px; }
     #spell-library-window:not([hidden]) { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
     #spell-library-window header { padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; cursor: grab; touch-action: none; user-select: none; }
     #spell-library-content { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 8px 12px; }
@@ -258,7 +270,7 @@
     .library-spell .creature-level-controls { pointer-events: none; }
     .library-spell-footer { display: flex; align-items: flex-end; justify-content: space-between; gap: 3px; margin-top: auto; }
     .library-spell-footer .creature-level-controls { margin-inline-start: auto; }
-    .library-spell-remove { position: relative; z-index: 2; padding: 2px; }
+    .library-spell-remove { position: relative; z-index: 2; padding: 2px; color: var(--muted); }
     .library-spell-remove .trash-icon { width: 12px; height: 12px; }
     .library-spell-active { border-color: var(--accent-line); background: var(--accent-fill); }
     #spell-library-filter[aria-pressed="true"] img { filter: var(--accent-icon); }
@@ -1003,7 +1015,7 @@
         <section id="creature-page-general" role="tabpanel" aria-labelledby="creature-tab-general">
           <div id="creature-stats"></div>
           <dl id="creature-facts"><dd><input id="creature-level" type="number" min="1" max="20" step="1" placeholder="–" /></dd></dl>
-          <h2>Spell sloty</h2><div id="creature-spell-slots" class="creature-slots"></div>
+          <div id="creature-spell-slots" class="creature-slots" aria-label="Spell sloty"></div>
         </section>
         <section id="creature-page-actions" role="tabpanel" aria-labelledby="creature-tab-actions" hidden><div id="creature-actions" class="creature-action-grid"></div></section>
         <section id="creature-page-bonus" role="tabpanel" aria-labelledby="creature-tab-bonus" hidden><div id="creature-bonus" class="creature-action-grid"></div><div id="creature-rolls" class="dice-controls"></div></section>
@@ -1151,7 +1163,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.44</p>
+      <p class="app-version">Verze 0.12.45</p>
       </div>
     </div>
   </section>
@@ -1227,7 +1239,7 @@
   <script type="module">
     import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.39";
     import { listenForD20Effects } from "./critical-hit.js?v=0.12.39";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.44";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.45";
     import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
     import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.39";
     import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js?v=0.12.39";
@@ -1245,7 +1257,7 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.44";
+    const APP_VERSION = "0.12.45";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const SPELL_LIBRARY_WINDOW_PREFIX = "com.custom.screenchat.spellLibrary.";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";

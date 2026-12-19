@@ -37,6 +37,22 @@ const CREATE_FACTS = EDITABLE_FACTS.filter((label) => !["AC", "HP", "Rychlost"].
 const get = (id) => document.getElementById(id);
 const normalize = (text) => text.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
 const signed = (number) => number < 0 ? String(number) : `+${number}`;
+const abilityModifier = (score) => Number.isInteger(score) ? Math.floor((score - 10) / 2) : undefined;
+const STANDARD_BONUSES = ABILITIES.flatMap((ability) => {
+  const name = ability.toUpperCase();
+  return [
+    { key: `${ability}:test`, ability, kind: "test", label: `${name} · test`, aliases: [`${name} test`] },
+    { key: `${ability}:save`, ability, kind: "save", label: `${name} · záchrana`, aliases: [`${name} záchrana`] },
+    ...SKILLS_BY_ABILITY[ability].map((aliases) => ({
+      key: `${ability}:${normalize(aliases[1])}`, ability, kind: "skill", label: aliases[1],
+      aliases: [...aliases, ...aliases.map((label) => `${name} ${label}`)]
+    }))
+  ];
+});
+const standardBonusByName = new Map(STANDARD_BONUSES.flatMap((entry) =>
+  entry.aliases.map((alias) => [normalize(alias), entry])));
+const standardBonus = (label) => standardBonusByName.get(normalize(label));
+const MODIFIER_FACTS = ["Dovednosti", "Záchrany"];
 const libraryKey = (playerId) => `com.custom.screenchat.bestiary.${playerId}`;
 const TOKEN_STATBLOCK = "com.custom.screenchat.bestiary.statblock";
 const GMG_DATA = "com.bitperfect-software.hp-tracker/data";
@@ -549,6 +565,24 @@ function numberPairs(text) {
     .map(([, label, bonus]) => [label.trim(), Number(bonus)]);
 }
 
+function bonusValue(formula) {
+  if (/^[+-]?\d+$/.test(formula)) return Number(formula);
+  try { return parseDiceFormula(formula).bonus; } catch { return undefined; }
+}
+
+function listedStandardBonuses(facts) {
+  const listed = new Map();
+  for (const [label, bonus] of numberPairs(facts.get("Dovednosti"))) {
+    const definition = standardBonus(label);
+    if (definition?.kind === "skill") listed.set(definition.key, { label, bonus });
+  }
+  for (const [label, bonus] of numberPairs(facts.get("Záchrany"))) {
+    const definition = standardBonus(`${label} · záchrana`);
+    if (definition?.kind === "save") listed.set(definition.key, { label, bonus });
+  }
+  return listed;
+}
+
 function updateModifierRolls(rolls, facts) {
   const updated = [...rolls];
   for (const [label, bonus] of numberPairs(facts.get("Dovednosti"))) {
@@ -721,6 +755,7 @@ export function readCreatureImport(raw) {
     .map((key) => [key, raw.stats[key]]));
   const creature = { id, name, stats, facts, sections: groupedActionSections(sections), rolls };
   if (Array.isArray(raw.checkboxGroups)) creature.checkboxGroups = checkboxGroups(raw.checkboxGroups);
+  if (Array.isArray(raw.visibleSpellSlots)) creature.visibleSpellSlots = visibleSpellSlots(raw);
   if (Array.isArray(raw.spellLibrary)) creature.spellLibrary = validPreparedSpells(raw.spellLibrary);
   if (Array.isArray(raw.profileOrder) && raw.profileOrder.every((label) => typeof label === "string")) {
     creature.profileOrder = raw.profileOrder;
@@ -737,6 +772,11 @@ function checkboxGroups(groups) {
   return Array.isArray(groups) ? groups.filter((group) =>
     typeof group?.id === "string" && typeof group.name === "string" && group.name.trim() &&
     Number.isInteger(group.count) && group.count >= 1 && group.count <= 30) : [];
+}
+
+function visibleSpellSlots(record) {
+  const levels = SPELL_SLOT_COUNTS.map((_, index) => index + 1);
+  return Array.isArray(record.visibleSpellSlots) ? levels.filter((level) => record.visibleSpellSlots.includes(level)) : levels;
 }
 
 const spellLibraryKey = (playerId, creatureId) =>
@@ -986,7 +1026,7 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
           showStatus(status, "Kouzlo se nepodařilo smazat.");
         }
       });
-      remove.className = "icon-button danger-btn library-spell-remove";
+      remove.className = "icon-button library-spell-remove";
       remove.title = `Smazat kouzlo · ${spell.entry.label}`;
       remove.setAttribute("aria-label", remove.title);
       const trash = document.createElement("span");
@@ -1488,7 +1528,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     } catch { return new Set(); }
   };
   const slotGroups = (record) => [
-    ...SPELL_SLOT_COUNTS.map((count, index) => ({ name: `Level ${index + 1}`, short: String(index + 1), code: String(index + 1), count })),
+    ...visibleSpellSlots(record).map((level) => ({ name: `Level ${level}`, short: String(level), code: String(level), count: SPELL_SLOT_COUNTS[level - 1] })),
     ...checkboxGroups(record.checkboxGroups).map(({ id, name, count }) => ({
       name, short: name.slice(0, 3).toLocaleUpperCase("cs"), code: `custom:${id}`, count
     }))
@@ -1602,6 +1642,13 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       row.append(dots);
       slotRows.push(row);
     }
+    slotSummaryGrid.parentElement.hidden = !slotRows.length;
+    if (!slotRows.length) {
+      slotSummaryGrid.replaceChildren();
+      slotSummaryGrid.style.width = "";
+      slotLayout = "";
+      return;
+    }
     layoutSlotSummary(true);
   };
   const renderSpellSlots = (record) => {
@@ -1637,6 +1684,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       }
       slotContainer.append(group);
     }
+    slotContainer.hidden = !slotContainer.childElementCount;
     updateSlotSummary();
   };
   window.addEventListener("storage", (event) => {
@@ -2027,13 +2075,12 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       vitals.append(statIcon(label), " " + (values[label].match(/^\d+/)?.[0] ?? values[label]));
     }
     const facts = get("creature-facts");
-    const listedSkills = new Map(numberPairs(values.Dovednosti).map(([label, bonus]) => [normalize(label), { label, bonus }]));
-    const knownSkills = new Set(Object.values(SKILLS_BY_ABILITY).flat(2).map(normalize));
+    const listed = listedStandardBonuses(new Map(next.facts));
     facts.replaceChildren();
     for (const [label, original] of next.facts) {
       if (["Typ", "Velikost", "Přesvědčení", LEVEL_FACT].includes(label)) continue;
       const value = label === "Dovednosti" ? original.split(/[,;]/).map((part) => part.trim())
-        .filter((part) => !knownSkills.has(normalize(part.replace(/\s+[+-]?\d+$/, "")))).join(", ") : original;
+        .filter((part) => standardBonus(part.replace(/\s+[+-]?\d+$/, ""))?.kind !== "skill").join(", ") : original;
       if (!value) continue;
       const term = document.createElement("dt");
       const detail = document.createElement("dd");
@@ -2062,6 +2109,24 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     criticalPending = false;
     resultOutput.textContent = "";
     const used = new Set();
+    const fixedRolls = new Map();
+    for (const roll of next.rolls) {
+      const definition = standardBonus(roll.label);
+      if (!definition) continue;
+      if (!fixedRolls.has(definition.key)) fixedRolls.set(definition.key, roll);
+      used.add(roll);
+    }
+    const getStandardRoll = (definition) => {
+      const existing = fixedRolls.get(definition.key);
+      if (existing) return existing;
+      const specific = listed.get(definition.key);
+      const bonus = specific?.bonus ?? abilityModifier(next.stats[definition.ability]);
+      if (bonus === undefined) return undefined;
+      return {
+        label: definition.kind === "skill" ? specific?.label ?? definition.label : definition.label,
+        formula: `1d20${signed(bonus)}`
+      };
+    };
 
     const addRoll = (parent, roll, caption = `${roll.label} ${roll.formula}`, isAction = false, afterRoll, canDoubleDice = true) => {
       used.add(roll);
@@ -2082,7 +2147,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       });
       control.title = `${roll.label} · ${roll.formula}`;
       control.setAttribute("aria-label", caption.startsWith(roll.label) ? caption : `${roll.label} ${caption}`);
-      if (skillsMenu.contains(parent)) {
+      if (skillsMenu.contains(parent) || parent.classList.contains("creature-stat-cell")) {
         const icons = [];
         for (const [flag, icon, label] of [["expertise", "square-letter-e", "Expertise"], ["proficiency", "square-letter-p", "Proficiency"]]) {
           if (roll[flag]) icons.push(spellIcon(icon, label));
@@ -2117,9 +2182,9 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       const score = document.createElement("span");
       score.textContent = next.stats[ability] ?? "–";
       heading.append(label, score);
-      for (const row of ["Test", "Záchrana"]) {
-        const label = `${ability.toUpperCase()} · ${row.toLowerCase()}`;
-        const roll = next.rolls.find((candidate) => candidate.label === label);
+      const definitions = STANDARD_BONUSES.filter((entry) => entry.ability === ability);
+      for (const definition of definitions.filter((entry) => entry.kind !== "skill")) {
+        const roll = getStandardRoll(definition);
         const cell = statCell(tile, roll ? "" : "–");
         if (roll) {
           let caption = roll.formula;
@@ -2128,26 +2193,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         }
       }
       const key = ability.toUpperCase();
-      const abilityScore = next.stats[ability];
-      const abilityBonus = Number.isInteger(abilityScore) ? Math.floor((abilityScore - 10) / 2) : undefined;
-      const skillRolls = [];
-      for (const aliases of SKILLS_BY_ABILITY[ability]) {
-        const names = aliases.map(normalize);
-        const existing = next.rolls.find((roll) => names.includes(normalize(roll.label)) ||
-          roll.label.startsWith(key + " · ") && names.includes(normalize(roll.label.slice(key.length + 3))));
-        const listed = names.map((name) => listedSkills.get(name)).find(Boolean);
-        const modifier = listed?.bonus ?? abilityBonus;
-        if (existing) used.add(existing);
-        if (existing || modifier !== undefined) skillRolls.push(existing ?? {
-          label: listed?.label ?? aliases[0], formula: `1d20${signed(modifier)}`
-        });
-      }
-      for (const roll of next.rolls) {
-        if (roll.label.startsWith(key + " · ") && !used.has(roll) && roll.formula) {
-          skillRolls.push(roll);
-          used.add(roll);
-        }
-      }
+      const skillRolls = definitions.filter((entry) => entry.kind === "skill").map(getStandardRoll).filter(Boolean);
       const showSkills = () => {
         clearTimeout(skillsCloseTimer);
         if (skillTrigger === trigger) return;
@@ -2454,7 +2500,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     const profileGrid = gridIn(profile);
     const details = new Map(edited.facts);
     const order = edited.profileOrder ?? ["", ...details.keys(), ...EDITABLE_FACTS];
-    const defaultFields = [...new Set([...order, ...details.keys(), ""])];
+    const defaultFields = [...new Set([...order, ...details.keys(), ""])].filter((label) => !MODIFIER_FACTS.includes(label));
     const profileRows = [];
     let name;
     const appendProfile = ({ label, value, custom = false, primary = false }) => {
@@ -2509,9 +2555,30 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     const initialProfile = draft?.profile ?? defaultFields.map((label) => ({
       label, value: label ? details.get(label) ?? "" : edited.name, primary: !label
     }));
-    for (const entry of initialProfile) appendProfile(entry);
+    for (const entry of initialProfile) {
+      if (!MODIFIER_FACTS.includes(entry.label)) appendProfile(entry);
+    }
     if (!name) appendProfile({ label: "", value: edited.name, primary: true });
     refreshOrder(profileGrid, profileRows);
+
+    const slotSettings = fieldset("Zobrazit spell sloty", profile);
+    slotSettings.classList.add("creature-slot-settings");
+    const slotSettingsGrid = document.createElement("div");
+    slotSettingsGrid.className = "creature-slot-settings-grid";
+    slotSettings.append(slotSettingsGrid);
+    const initialVisibleSlots = draft?.visibleSpellSlots ?? visibleSpellSlots(edited);
+    const slotVisibility = SPELL_SLOT_COUNTS.map((_, index) => {
+      const level = index + 1;
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.checked = initialVisibleSlots.includes(level);
+      input.setAttribute("aria-label", `Zobrazit spell sloty Level ${level}`);
+      label.append(input, String(level));
+      slotSettingsGrid.append(label);
+      return { level, input };
+    });
+    const readVisibleSlots = () => slotVisibility.filter(({ input }) => input.checked).map(({ level }) => level);
 
     const checkboxList = document.createElement("div");
     checkboxList.className = "creature-checkbox-editor";
@@ -2611,7 +2678,8 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       categoryButton.addEventListener("pointerenter", showCategories);
       categoryButton.addEventListener("pointerleave", scheduleCategoryClose);
       const prefix = label ? label + " · " : "";
-      const linked = prefix ? edited.rolls.filter((roll) => roll.label.startsWith(prefix) && !assigned.has(roll)) : [];
+      const linked = prefix ? edited.rolls.filter((roll) =>
+        roll.label.startsWith(prefix) && !assigned.has(roll) && !standardBonus(roll.label)) : [];
       for (const roll of linked) assigned.add(roll);
       const formulaText = value.rollText ?? linked.map(({ label, formula }) =>
         formatRollLine(label.slice(prefix.length), formula)).join("\n");
@@ -2640,7 +2708,87 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     groups[0].group.append(picker);
     picker.open = draft?.pickerOpen ?? true;
     editSpellPicker = setupSpellPicker(picker, { initial: editorState?.spells });
-    const bonusGrid = gridIn(rollGroup);
+    const sourceRolls = edited.rolls.filter((roll) => !assigned.has(roll));
+    const initialRolls = draft?.bonusRollRows ?? (draft?.bonusRolls !== undefined
+      ? readRollLines(draft.bonusRolls) : sourceRolls);
+    const modifierFacts = new Map(details);
+    for (const entry of draft?.profile ?? []) {
+      if (MODIFIER_FACTS.includes(entry.label)) modifierFacts.set(entry.label, entry.value);
+    }
+    const listed = listedStandardBonuses(modifierFacts);
+    const storedFixed = new Map();
+    for (const roll of draft?.fixedBonusRows ? sourceRolls : initialRolls) {
+      const definition = standardBonus(roll.label);
+      if (definition && !storedFixed.has(definition.key)) storedFixed.set(definition.key, roll);
+    }
+    const fixedDraft = new Map((draft?.fixedBonusRows ?? []).map((row) => [row.key, row]));
+    const scoreInputs = new Map(scores);
+    const appendBonusFlags = (row, roll) => {
+      const flags = {};
+      for (const [flag, filename, caption] of [["expertise", "square-letter-e", "Expertise"], ["proficiency", "square-letter-p", "Proficiency"]]) {
+        const wrapper = document.createElement("label");
+        wrapper.className = "creature-bonus-flag";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = Boolean(roll[flag]);
+        input.setAttribute("aria-label", caption);
+        wrapper.append(spellIcon(filename, caption), input);
+        row.append(wrapper);
+        flags[flag] = input;
+      }
+      return flags;
+    };
+    const fixedGrid = gridIn(rollGroup);
+    const fixedRows = [];
+    for (const ability of ABILITIES) {
+      const group = document.createElement("div");
+      group.className = "creature-fixed-bonus-group";
+      const heading = document.createElement("strong");
+      heading.textContent = ability.toUpperCase();
+      group.append(heading);
+      for (const definition of STANDARD_BONUSES.filter((entry) => entry.ability === ability)) {
+        const existing = storedFixed.get(definition.key);
+        const specific = listed.get(definition.key);
+        const previous = abilityModifier(edited.stats[ability]);
+        const current = abilityModifier(scoreInputs.get(ability).valueAsNumber);
+        const initial = bonusValue(existing?.formula ?? "") ?? specific?.bonus ?? previous;
+        const saved = fixedDraft.get(definition.key);
+        const automatic = saved?.automatic ?? (!specific && !existing?.expertise && !existing?.proficiency && initial === previous);
+        const row = document.createElement("div");
+        row.className = "creature-fixed-bonus-row";
+        const caption = document.createElement("label");
+        caption.textContent = definition.kind === "test" ? "Test" : definition.kind === "save" ? "Záchrana" : definition.label;
+        const input = document.createElement("input");
+        input.id = `creature-bonus-${definition.key.replace(":", "-")}`;
+        input.type = "number";
+        input.step = "1";
+        input.min = "-999999";
+        input.max = "999999";
+        input.value = saved?.value ?? (automatic ? current : initial) ?? "";
+        input.setAttribute("aria-label", definition.label);
+        caption.htmlFor = input.id;
+        row.append(caption, input);
+        const entry = { definition, existing, specific, input, automatic, ...appendBonusFlags(row, saved ?? existing ?? {}) };
+        input.addEventListener("input", () => { entry.automatic = false; });
+        fixedRows.push(entry);
+        group.append(row);
+      }
+      fixedGrid.append(group);
+    }
+    for (const [ability, input] of scores) {
+      input.addEventListener("input", () => {
+        const modifier = abilityModifier(input.valueAsNumber);
+        for (const row of fixedRows) {
+          if (row.definition.ability === ability && row.automatic) row.input.value = modifier ?? "";
+        }
+      });
+    }
+    const customBonus = document.createElement("details");
+    const customBonusTitle = document.createElement("summary");
+    customBonusTitle.textContent = "Vlastní bonusové hody";
+    customBonus.append(customBonusTitle);
+    rollGroup.append(customBonus);
+    const bonusGrid = gridIn(customBonus);
     const bonusRows = [];
     const appendBonusRoll = (roll = { label: "", formula: "" }) => {
       const row = document.createElement("div");
@@ -2653,18 +2801,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       } catch { /* Preserve spacer or legacy formula. */ }
       const formula = field(row, "Hod / bonus", value);
       formula.placeholder = "+2 nebo 2d6+3";
-      const entry = { label, formula };
-      for (const [flag, filename, caption] of [["expertise", "square-letter-e", "Expertise"], ["proficiency", "square-letter-p", "Proficiency"]]) {
-        const wrapper = document.createElement("label");
-        wrapper.className = "creature-bonus-flag";
-        const input = document.createElement("input");
-        input.type = "checkbox";
-        input.checked = Boolean(roll[flag]);
-        input.setAttribute("aria-label", caption);
-        wrapper.append(spellIcon(filename, caption), input);
-        row.append(wrapper);
-        entry[flag] = input;
-      }
+      const entry = { label, formula, ...appendBonusFlags(row, roll) };
       const remove = labeledButton(row, "−", "Odstranit bonusový hod", () => {
         bonusRows.splice(bonusRows.indexOf(entry), 1);
         row.remove();
@@ -2674,15 +2811,39 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       bonusGrid.append(row);
       return label;
     };
-    const initialRolls = draft?.bonusRollRows ?? (draft?.bonusRolls !== undefined
-      ? readRollLines(draft.bonusRolls) : edited.rolls.filter((roll) => !assigned.has(roll)));
-    for (const roll of initialRolls) appendBonusRoll(roll);
-    button(rollGroup, "+ Přidat hod", () => appendBonusRoll().focus());
+    const customRolls = initialRolls.filter((roll) => !standardBonus(roll.label));
+    for (const roll of customRolls) appendBonusRoll(roll);
+    customBonus.open = draft?.customBonusOpen ?? Boolean(customRolls.length);
+    button(customBonus, "+ Přidat vlastní hod", () => appendBonusRoll().focus());
     const readBonusRows = () => bonusRows.map(({ label, formula, expertise, proficiency }) => ({
       label: rollLabel(label.value.trim()), formula: formula.value.trim(),
       ...(expertise.checked ? { expertise: true } : {}),
       ...(proficiency.checked ? { proficiency: true } : {})
     }));
+    const readFixedRows = () => fixedRows.map(({ definition, input, automatic, expertise, proficiency }) => ({
+      key: definition.key, value: input.value, automatic,
+      expertise: expertise.checked, proficiency: proficiency.checked
+    }));
+    const readFixedRolls = (stats) => fixedRows.map(({ definition, existing, specific, input, automatic, expertise, proficiency }) => {
+      const baseline = abilityModifier(stats[definition.ability]);
+      const bonus = automatic || !input.value ? baseline ?? (expertise.checked || proficiency.checked ? 0 : undefined) : input.valueAsNumber;
+      if (bonus === undefined) return { definition, specific };
+      if (!Number.isSafeInteger(bonus) || Math.abs(bonus) > 999999) throw new Error(`Zadej celou hodnotu bonusu pro ${definition.label}.`);
+      const flags = expertise.checked || proficiency.checked;
+      if (!existing && !specific && !flags && bonus === baseline) return { definition, specific, bonus };
+      const previousFormula = existing?.formula ?? "";
+      const formula = bonusValue(previousFormula) === bonus && /d/i.test(previousFormula)
+        ? previousFormula : `1d20${signed(bonus)}`;
+      parseDiceFormula(formula);
+      const roll = { ...existing,
+        label: existing?.label ?? (definition.kind === "skill" ? specific?.label ?? definition.label : definition.label),
+        formula };
+      if (expertise.checked) roll.expertise = true;
+      else delete roll.expertise;
+      if (proficiency.checked) roll.proficiency = true;
+      else delete roll.proficiency;
+      return { definition, specific, bonus, roll };
+    });
     editorDraft = () => ({
       profile: profileRows.map(({ label, labelInput, input, primary }) =>
         ({ label: labelInput?.value ?? label, value: input.value, primary, custom: Boolean(labelInput) })),
@@ -2692,6 +2853,9 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
           ({ label: name.value, lines: body.value, rollText: rolls.value, ...metadata }))
       })),
       bonusRollRows: readBonusRows(),
+      fixedBonusRows: readFixedRows(),
+      customBonusOpen: customBonus.open,
+      visibleSpellSlots: readVisibleSlots(),
       checkboxGroups: readCheckboxGroups(),
       pickerOpen: picker.open
     });
@@ -2711,24 +2875,17 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         if (!label) throw new Error("Akce s hody musí mít název.");
         return readRollLines(rolls.value, label + " · ");
       }));
-      const updatedRolls = readBonusRows().filter(({ label, formula }) => label || formula).map((roll) => {
+      const fixed = readFixedRolls(stats);
+      const custom = readBonusRows().filter(({ label, formula }) => label || formula).map((roll) => {
         const { label } = roll;
         let { formula } = roll;
         if (!label) throw new Error("Zadej název bonusového hodu.");
+        if (standardBonus(label)) throw new Error(`Bonus pro ${label} uprav v pevném seznamu vlastností.`);
         if (/^[+-]?\d+$/.test(formula)) formula = `1d20${signed(Number(formula))}`;
         if (formula || !/^-+$/.test(label)) parseDiceFormula(formula);
-        const defaultRoll = /^(STR|DEX|CON|INT|WIS|CHA) · (test|záchrana)$/.exec(label);
-        if (defaultRoll) {
-          const ability = defaultRoll[1].toLowerCase();
-          const previous = edited.stats[ability];
-          const current = stats[ability];
-          if (Number.isInteger(previous) && Number.isInteger(current) &&
-            formula === `1d20${signed(Math.floor((previous - 10) / 2))}`) {
-            formula = `1d20${signed(Math.floor((current - 10) / 2))}`;
-          }
-        }
         return { ...roll, formula };
       });
+      const updatedRolls = [...fixed.flatMap(({ roll }) => roll ? [roll] : []), ...custom];
       updatedRolls.push(...actionRollsDraft);
       for (const spell of editSpellPicker.values()) {
         const source = `https://5e.tools/spells.html#${spell.hash}`;
@@ -2746,7 +2903,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       }
       const profileOrder = [];
       const currentFacts = new Map();
-      const labels = new Set([normalize("Název")]);
+      const labels = new Set(["Název", ...MODIFIER_FACTS].map(normalize));
       for (const { primary, label, labelInput, input } of profileRows) {
         if (primary) {
           profileOrder.push("");
@@ -2763,12 +2920,27 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         profileOrder.push(heading);
         if (value) currentFacts.set(heading, value);
       }
-      const changed = new Map(["Dovednosti", "Záchrany"].filter((label) =>
-        currentFacts.get(label) !== details.get(label)).map((label) => [label, currentFacts.get(label)]));
+      for (const [fact, kind] of [["Dovednosti", "skill"], ["Záchrany", "save"]]) {
+        const entries = String(modifierFacts.get(fact) ?? "").split(/[,;]/).map((part) => part.trim()).filter((part) => {
+          const pair = numberPairs(part)[0];
+          if (!pair) return Boolean(part);
+          const definition = standardBonus(kind === "save" ? `${pair[0]} · záchrana` : pair[0]);
+          return definition?.kind !== kind;
+        });
+        for (const { definition, specific, bonus, roll } of fixed) {
+          if (definition.kind !== kind || !roll) continue;
+          if (!specific && !roll.expertise && !roll.proficiency && bonus === abilityModifier(stats[definition.ability])) continue;
+          const label = specific?.label ?? (kind === "save" ? definition.ability.toUpperCase() : definition.label);
+          entries.push(`${label} ${signed(bonus)}`);
+        }
+        if (entries.length) currentFacts.set(fact, entries.join(", "));
+      }
       const initiative = currentFacts.get("Bonus iniciativy");
       const checkedGroups = readCheckboxGroups();
       if (checkboxGroups(checkedGroups).length !== checkedGroups.length) throw new Error("Zkontroluj název a počet zaškrtávacích políček (1–30).");
-      return { ...edited, name: title, stats, sections: actions, rolls: updateModifierRolls(updatedRolls, changed),
+      const selectedSlots = readVisibleSlots();
+      return { ...edited, name: title, stats, sections: actions, rolls: updatedRolls,
+        ...(selectedSlots.length !== SPELL_SLOT_COUNTS.length || edited.visibleSpellSlots ? { visibleSpellSlots: selectedSlots } : {}),
         ...(checkedGroups.length || edited.checkboxGroups ? { checkboxGroups: checkedGroups } : {}),
         initiativeBonus: initiative && /^[+-]?\d+$/.test(initiative) ? Number(initiative)
           : details.has("Bonus iniciativy") ? undefined : edited.initiativeBonus,
