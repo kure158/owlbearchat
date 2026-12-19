@@ -814,6 +814,23 @@ function openAnchoredPopup(popup, anchor) {
   popup.style.top = `${Math.max(4, fitsBelow ? below : rect.top - popup.offsetHeight - 2)}px`;
 }
 
+function openSidePopup(popup, anchor, parent, extendBelow = false) {
+  if (!popup.matches(":popover-open")) popup.showPopover({ source: anchor });
+  const rect = anchor.getBoundingClientRect();
+  const side = parent.getBoundingClientRect();
+  const right = side.right + 3;
+  const left = right + popup.offsetWidth <= window.innerWidth ? right : side.left - popup.offsetWidth - 3;
+  const top = Math.max(4, extendBelow ? rect.top - popup.firstElementChild.offsetTop :
+    Math.min(rect.top, window.innerHeight - popup.offsetHeight - 4));
+  popup.style.left = `${Math.max(4, left)}px`;
+  popup.style.top = `${top}px`;
+  if (extendBelow) popup.style.maxHeight = `${Math.max(0, window.innerHeight - top - 4)}px`;
+}
+
+function spellTileMeta(level) {
+  return level === 0 ? "Cantrip · lvl. 0" : `Kouzlo${Number.isInteger(level) ? ` · lvl. ${level}` : ""}`;
+}
+
 function showActionDetails(popup, title, body, label, lines, anchor) {
   title.textContent = label;
   body.replaceChildren(...(lines.length ? lines : ["Bez dalšího popisu."]).map((line) => {
@@ -838,20 +855,33 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
   let descending = params.get("sort") === "desc";
   const filterButton = get("spell-library-filter");
   const filterMenu = get("spell-library-filter-menu");
+  const filterLevel = get("spell-library-filter-level");
+  const filterLevels = get("spell-library-filter-levels");
   const details = get("spell-library-details");
   const filterLabels = { action: "Akce", bonus: "Bonus", reaction: "Reakce" };
+  for (let level = 0; level <= 9; level++) filterLabels[`lvl:${level}`] = level === 0 ? "Cantrip" : `LVL ${level}`;
   let filter = Object.hasOwn(filterLabels, params.get("castingFilter")) ? params.get("castingFilter") : "";
   let filterTimer;
   const closeFilter = () => {
+    showFilterLevels(false);
     if (filterMenu.matches(":popover-open")) filterMenu.hidePopover();
+  };
+  const showFilterLevels = (shown) => {
+    if (shown) openSidePopup(filterLevels, filterLevel, filterMenu, true);
+    else if (filterLevels.matches(":popover-open")) filterLevels.hidePopover();
+    filterLevel.setAttribute("aria-expanded", String(shown));
   };
   const applyFilter = () => {
     filterButton.setAttribute("aria-pressed", String(Boolean(filter)));
     filterButton.title = filter ? `Aktivní filtr · ${filterLabels[filter]}` : "Filtr kouzel";
-    for (const tile of container.children) tile.hidden = Boolean(filter && tile.dataset.castingTime !== filter);
-    for (const option of filterMenu.querySelectorAll("button")) {
-      option.setAttribute("aria-pressed", String(option.dataset.castingTime === filter));
+    for (const tile of container.children) {
+      tile.hidden = Boolean(filter && (filter.startsWith("lvl:") ?
+        tile.dataset.spellLevel !== filter.slice(4) : tile.dataset.castingTime !== filter));
     }
+    for (const option of filterMenu.querySelectorAll("[data-casting-time], [data-filter]")) {
+      option.setAttribute("aria-pressed", String((option.dataset.filter ?? option.dataset.castingTime) === filter));
+    }
+    filterLevel.setAttribute("aria-pressed", String(filter.startsWith("lvl:")));
     get("spell-library-filter-empty").hidden = !filter || [...container.children].some((tile) => !tile.hidden);
   };
   const setFilter = (value) => {
@@ -861,6 +891,7 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
   };
   const openFilter = () => {
     clearTimeout(filterTimer);
+    if (!filterMenu.matches(":popover-open")) showFilterLevels(false);
     openAnchoredPopup(filterMenu, filterButton);
   };
   const scheduleFilterClose = () => {
@@ -872,8 +903,23 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
   filterButton.addEventListener("click", openFilter);
   filterMenu.addEventListener("pointerenter", () => clearTimeout(filterTimer));
   filterMenu.addEventListener("pointerleave", scheduleFilterClose);
-  for (const option of filterMenu.querySelectorAll("button")) {
-    option.addEventListener("click", () => setFilter(option.dataset.castingTime));
+  filterLevels.addEventListener("pointerenter", () => clearTimeout(filterTimer));
+  filterLevels.addEventListener("pointerleave", scheduleFilterClose);
+  filterMenu.addEventListener("beforetoggle", (event) => {
+    if (event.newState === "closed") showFilterLevels(false);
+  });
+  for (let level = 0; level <= 9; level++) {
+    const value = `lvl:${level}`;
+    const option = button(filterLevels, filterLabels[value], () => setFilter(value));
+    option.dataset.filter = value;
+  }
+  for (const option of filterMenu.querySelectorAll(":scope > button")) {
+    option.addEventListener("pointerenter", () => showFilterLevels(option === filterLevel));
+    option.addEventListener("focus", () => showFilterLevels(option === filterLevel));
+    option.addEventListener("click", () => {
+      if (option === filterLevel) showFilterLevels(true);
+      else setFilter(option.dataset.castingTime);
+    });
   }
   for (const element of [filterButton, filterMenu]) element.addEventListener("contextmenu", (event) => {
     event.preventDefault();
@@ -900,8 +946,9 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
       const tile = document.createElement("section");
       tile.className = "creature-action-tile library-spell";
       tile.classList.toggle("library-spell-active", spell.enabled);
-      const heading = document.createElement("span");
-      heading.className = "library-spell-heading";
+      const heading = document.createElement("div");
+      heading.className = "creature-action-heading library-spell-heading";
+      const title = document.createElement("h3");
       const box = document.createElement("input");
       box.type = "checkbox";
       box.checked = spell.enabled;
@@ -910,15 +957,15 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
         write(preparedSpells(key, currentCreature()).map((item) =>
           item.id === spell.id ? { ...item, enabled: box.checked } : item));
       });
-      heading.append(box);
-      const name = button(heading, spell.entry.label, () => {
+      const name = button(title, spell.entry.label, () => {
         showActionDetails(details, get("spell-library-detail-title"), get("spell-library-detail-description"),
           spell.entry.label, spell.entry.lines, name);
       });
       name.className = "creature-action-open";
       name.setAttribute("aria-label", `Podrobnosti · ${spell.entry.label}`);
       name.setAttribute("aria-controls", details.id);
-      const meta = document.createElement("span");
+      heading.append(title, box);
+      const meta = document.createElement("p");
       meta.className = "creature-action-meta";
       const controls = document.createElement("span");
       controls.className = "creature-level-controls";
@@ -926,24 +973,28 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
         const category = spell.entry.actionKind ?? spell.section;
         tile.dataset.castingTime = rules.castingTime ?? (category === "Reakce" ? "reaction" :
           category === "Bonusové akce" || category === "Bonus" ? "bonus" : "action");
-        meta.textContent = rules.spellLevel === 0 ? "Cantrip" : Number.isInteger(rules.spellLevel) ? `Lvl. ${rules.spellLevel}` : "Kouzlo";
+        tile.dataset.spellLevel = Number.isInteger(rules.spellLevel) ? String(rules.spellLevel) : "";
+        meta.textContent = spellTileMeta(rules.spellLevel);
         controls.replaceChildren();
         if (tile.dataset.castingTime === "reaction") controls.append(spellIcon("iteration-cw", "Reakce"));
         if (rules.slotScaling && rules.spellLevel > 0 && rules.spellLevel < 9) {
           let extraDice;
           try { if (rules.slotScaling.dice) extraDice = parseDiceFormula(rules.slotScaling.dice); } catch { /* Text-only rule. */ }
           if (extraDice && slotScaleRoll(spell.rolls, rules.slotScaling, extraDice)) {
-            const arrows = document.createElement("span");
-            arrows.textContent = "↑ ↓";
-            arrows.title = "Lze zvýšit úroveň kouzla";
-            controls.append(arrows);
+            for (const direction of ["↑", "↓"]) {
+              const arrow = document.createElement("span");
+              arrow.className = "creature-level-indicator";
+              arrow.textContent = direction;
+              arrow.title = "Lze zvýšit úroveň kouzla";
+              controls.append(arrow);
+            }
           } else controls.append(spellIcon("sparkles", "Lze seslat ve vyšším slotu"));
         }
         controls.hidden = !controls.childElementCount;
       };
       indicators(spell.entry);
       const link = spell.entry.lines.find((line) => line.startsWith("https://5e.tools/spells.html#"));
-      if (link && !spell.entry.castingTime) {
+      if (link && (!spell.entry.castingTime || !Number.isInteger(spell.entry.spellLevel))) {
         const hash = link.split("#")[1];
         loadSpell(hash.split("_").at(-1), hash, spell.entry.label).then((record) => {
           if (tile.isConnected) {
@@ -1417,10 +1468,53 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
       name, short: name.slice(0, 3).toLocaleUpperCase("cs"), code: `custom:${id}`, count
     }))
   ];
+  const slotSummaryGrid = get("creature-slot-summary-grid");
+  const cardTop = get("creature-card-top");
+  const nav = card.querySelector(".creature-nav");
+  const quickRolls = card.querySelector(".creature-quick-rolls");
+  let slotRows = [];
+  let slotColumnCount = 0;
+  const layoutSlotSummary = (force = false) => {
+    if (!slotRows.length) return;
+    const gridStyle = getComputedStyle(slotSummaryGrid);
+    const columnWidth = parseFloat(gridStyle.getPropertyValue("--slot-column-width"));
+    const gap = parseFloat(gridStyle.columnGap);
+    const summaryStyle = getComputedStyle(slotSummaryGrid.parentElement);
+    const borderAndPadding = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"]
+      .reduce((width, property) => width + parseFloat(summaryStyle[property]), 0);
+    const navStyle = getComputedStyle(nav);
+    const navWidth = [...nav.children].reduce((width, tab) => width + tab.offsetWidth, 0) +
+      parseFloat(navStyle.columnGap) * (nav.children.length - 1) +
+      ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"]
+        .reduce((width, property) => width + parseFloat(navStyle[property]), 0);
+    const available = cardTop.clientWidth - navWidth - quickRolls.offsetWidth - libraryButton.offsetWidth -
+      6 - 5 - (libraryButton.hidden ? 0 : 6) - borderAndPadding;
+    const maximum = Math.max(2, Math.floor((available + gap) / (columnWidth + gap)));
+    const count = Math.min(maximum, 2 + Math.ceil(Math.max(0, slotRows.length - 9) / 5));
+    if (!force && count === slotColumnCount) return;
+    slotColumnCount = count;
+    const columns = [slotRows.slice(0, 4), slotRows.slice(4, 9)];
+    while (columns.length < count) columns.push([]);
+    for (const row of slotRows.slice(9)) {
+      const column = columns.slice(2).find((items) => items.length < 5) ??
+        columns.reduce((shortest, items) => items.length < shortest.length ? items : shortest);
+      column.push(row);
+    }
+    slotSummaryGrid.replaceChildren(...columns.map((rows) => {
+      const column = document.createElement("div");
+      column.className = "creature-slot-column";
+      column.append(...rows);
+      return column;
+    }));
+  };
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(() => layoutSlotSummary());
+    for (const element of [cardTop, nav, quickRolls, libraryButton]) observer.observe(element);
+  }
+  window.addEventListener("resize", () => layoutSlotSummary());
   const updateSlotSummary = () => {
     const used = readUsedSlots(spellSlotsKey(creature.id));
-    const grid = get("creature-slot-summary-grid");
-    grid.replaceChildren();
+    slotRows = [];
     for (const { name, short, code, count } of slotGroups(creature)) {
       const row = document.createElement("span");
       row.className = "creature-slot-summary-row";
@@ -1433,8 +1527,9 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         if (!used.has(`${code}:${slot}`)) dots.append(spellIcon("dot", "Dostupný"));
       }
       row.append(dots);
-      grid.append(row);
+      slotRows.push(row);
     }
+    layoutSlotSummary(true);
   };
   const renderSpellSlots = (record) => {
     const key = spellSlotsKey(record.id);
@@ -1621,18 +1716,6 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
   let filterCloseTimer;
   const closePopup = (popup) => {
     if (popup.matches(":popover-open")) popup.hidePopover();
-  };
-  const openSidePopup = (popup, anchor, parent, extendBelow = false) => {
-    if (!popup.matches(":popover-open")) popup.showPopover({ source: anchor });
-    const rect = anchor.getBoundingClientRect();
-    const side = parent.getBoundingClientRect();
-    const right = side.right + 3;
-    const left = right + popup.offsetWidth <= window.innerWidth ? right : side.left - popup.offsetWidth - 3;
-    const top = Math.max(4, extendBelow ? rect.top - popup.firstElementChild.offsetTop :
-      Math.min(rect.top, window.innerHeight - popup.offsetHeight - 4));
-    popup.style.left = `${Math.max(4, left)}px`;
-    popup.style.top = `${top}px`;
-    if (extendBelow) popup.style.maxHeight = `${Math.max(0, window.innerHeight - top - 4)}px`;
   };
   const openPopup = (popup, anchor) => {
     if (popup === rollMenu && skillsMenu.contains(anchor)) {
@@ -2076,8 +2159,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         controls.title = slotScaling?.text ?? "";
         up.disabled = selectedSlot >= slots.at(-1);
         down.disabled = selectedSlot <= lowestSlot;
-        meta.textContent = spellLevel === 0 ? "Cantrip · lvl. 0" : spell ?
-          `Kouzlo${Number.isInteger(selectedSlot) ? ` · lvl. ${selectedSlot}` : ""}` : entry.actionKind ?? section;
+        meta.textContent = spell ? spellTileMeta(selectedSlot) : entry.actionKind ?? section;
 
         if (row.contains(rollAnchor)) closeRoll();
         row.replaceChildren();
