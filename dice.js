@@ -122,7 +122,7 @@ async function animateDice(container, { values, keptIndex, sides }, total) {
 function renderResult(node, { label, detail, total }) {
   const explanation = document.createElement("span");
   explanation.className = "dice-detail";
-  explanation.textContent = `${label} = ${detail} = `;
+  explanation.textContent = [label, detail, ""].filter((part, index) => part || index === 2).join(" = ");
   const sum = document.createElement("strong");
   sum.className = "dice-total";
   sum.textContent = total;
@@ -190,21 +190,48 @@ export function dicePresetKey(playerId) {
 
 const diceHistoryKey = (playerId) => `com.custom.screenchat.diceHistory.${playerId}`;
 
+const othersHistoryKey = (OBR) =>
+  `com.custom.screenchat.othersDiceHistory.${JSON.stringify([OBR.room.id, OBR.player.id])}`;
+const OTHERS_HISTORY_EVENT = "screenchat:others-dice-history";
+
+// Times let the GM's "Vše" view merge own rolls with those of other players.
+const newestFirst = (rows) => rows.map((row) => ({ ...row, at: Date.now() })).reverse();
+
 export function recordDiceHistory(playerId, rows) {
   const key = diceHistoryKey(playerId);
-  const history = [...rows.slice().reverse(), ...storedList(key)].slice(0, 100);
+  const history = [...newestFirst(rows), ...storedList(key)].slice(0, 100);
   localStorage.setItem(key, JSON.stringify(history));
+}
+
+async function recordOthersRoll(OBR, { id, sender, senderId, initiative, totals, rows }) {
+  if (senderId === OBR.player.id || await OBR.player.getRole() !== "GM") return;
+  const key = othersHistoryKey(OBR);
+  const saved = storedList(key);
+  // The same room can be open in two tabs that share this storage.
+  if (typeof id === "string" && saved.some((row) => row.id === id)) return;
+  const text = (value, limit) => typeof value === "string" ? value.slice(0, limit) : "";
+  const added = totals.map((total, index) => ({
+    id, total,
+    sender: sender.slice(0, 80),
+    label: initiative ? (totals.length > 1 ? `Iniciativa ${index + 1}` : "Iniciativa")
+      : text(rows?.[index]?.label, 200) || "Hod",
+    detail: text(rows?.[index]?.detail, 1000)
+  }));
+  localStorage.setItem(key, JSON.stringify([...newestFirst(added), ...saved].slice(0, 200)));
+  // Storage events reach only other frames; the mobile page is a single one.
+  window.dispatchEvent(new Event(OTHERS_HISTORY_EVENT));
 }
 
 export function createDiceAnnouncer(OBR, mobile = false) {
   let localNotices = Promise.resolve();
-  return async (results, initiative = false, d20Faces = []) => {
+  return async (results, initiative = false, d20Faces = [], label = "") => {
     if (!mobile) playRollSound().catch(console.error);
     const sender = await OBR.player.getName();
     const event = {
       id: createId(), sentAt: Date.now(),
       sender, senderId: OBR.player.id, initiative, totals: results.map(({ total }) => total),
       animations: results.map(animationForRoll),
+      rows: results.map(({ detail }) => ({ label, detail })),
       ...(mobile && d20Faces.length ? { d20Faces } : {})
     };
     localNotices = localNotices.then(() => displayRolls(OBR, event)).catch(console.error);
@@ -232,6 +259,9 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
   const presetKey = dicePresetKey(OBR.player.id);
   const historyKey = diceHistoryKey(OBR.player.id);
   let presets = storedList(presetKey);
+  const othersKey = othersHistoryKey(OBR);
+  const showAllKey = `com.custom.screenchat.diceHistoryAll.${OBR.player.id}`;
+  const showAll = get("dice-history-all");
   let history = storedList(historyKey);
   const dice = new Map();
   let mode = "";
@@ -240,8 +270,11 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
   const announce = createDiceAnnouncer(OBR, mobile);
 
   const setRole = (role) => {
-    isGM = role === "GM";
+    if (isGM === (role === "GM")) return;
+    isGM = !isGM;
     get("initiative-count-row").hidden = !isGM;
+    get("dice-history-all-row").hidden = !isGM;
+    renderHistory();
   };
   OBR.player.getRole().then(setRole).catch(console.error);
   OBR.player.onChange(({ role }) => setRole(role));
@@ -255,23 +288,42 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
     return bonus;
   };
 
+  const showsAll = () => isGM && showAll.checked;
   const renderHistory = () => {
-    get("dice-history").replaceChildren(...history.map((result) => {
+    const all = showsAll();
+    const rows = all ? [
+      ...history.map((row) => ({ ...row, label: `Já · ${row.label}` })),
+      ...storedList(othersKey).map((row) => ({ ...row, label: `${row.sender} · ${row.label}` }))
+    ].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)) : history;
+    get("dice-history").replaceChildren(...rows.map((result) => {
       const item = document.createElement("li");
       renderResult(item, result);
       return item;
     }));
+    const name = all ? "všechny hody" : "moje hody";
+    const toggle = get("dice-history-toggle");
+    toggle.title = `${get("dice-history").hidden ? "Rozbalit" : "Sbalit"} ${name}`;
+    toggle.setAttribute("aria-label", all ? "Všechny hody" : "Moje hody");
+    const clear = all ? "Smazat historii všech hodů" : "Smazat historii hodů";
+    get("clear-dice-history").title = clear;
+    get("clear-dice-history").setAttribute("aria-label", clear);
   };
+  try { showAll.checked = localStorage.getItem(showAllKey) === "1"; } catch {}
+  showAll.addEventListener("change", () => {
+    try { localStorage.setItem(showAllKey, showAll.checked ? "1" : "0"); } catch {}
+    renderHistory();
+  });
   get("dice-history-toggle").addEventListener("click", () => {
     const list = get("dice-history");
     const toggle = get("dice-history-toggle");
     list.hidden = !list.hidden;
     toggle.setAttribute("aria-expanded", String(!list.hidden));
-    toggle.title = list.hidden ? "Rozbalit moje hody" : "Sbalit moje hody";
+    renderHistory();
   });
   get("clear-dice-history").addEventListener("click", () => {
     try {
       localStorage.removeItem(historyKey);
+      if (showsAll()) localStorage.removeItem(othersKey);
       history = [];
       renderHistory();
       get("dice-latest").hidden = true;
@@ -293,7 +345,7 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
       }));
       const latest = get("dice-latest");
       say("");
-      history = [...rows.slice().reverse(), ...history].slice(0, 100);
+      history = [...newestFirst(rows), ...history].slice(0, 100);
       renderHistory();
       renderResult(latest, rows.slice(-1)[0]);
       latest.hidden = false;
@@ -305,7 +357,7 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
       if (!mobile && !privateBatch) {
         for (const face of d20Faces) announceD20Effect(OBR, face).catch(console.error);
       }
-      const tasks = [privateBatch ? Promise.resolve() : announce(results, initiative, d20Faces)];
+      const tasks = [privateBatch ? Promise.resolve() : announce(results, initiative, d20Faces, label)];
       if (initiative && isGM) {
         const values = results.map(({ groups }) => groups[0].values[0]);
         tasks.push(openDiceWindow(OBR, "initiative", { rolls: values.join(","), bonus: rows[0].total - values[0] }));
@@ -493,7 +545,13 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
       history = storedList(historyKey);
       renderHistory();
     }
+    if (event.key === othersKey && showsAll()) renderHistory();
+    if (event.key === showAllKey) {
+      showAll.checked = event.newValue === "1";
+      renderHistory();
+    }
   });
+  window.addEventListener(OTHERS_HISTORY_EVENT, () => { if (showsAll()) renderHistory(); });
   if (!mobile && !floating) resizeDicePanel(OBR);
 }
 
@@ -573,6 +631,7 @@ export function listenForDiceRolls(OBR) {
       seen.add(data.id);
       if (seen.size > 200) seen.delete(seen.values().next().value);
     }
+    recordOthersRoll(OBR, data).catch(console.error);
     notifications = notifications.then(() => displayRolls(OBR, data, async (id) => {
       for (let attempt = 0; attempt < 10 && !rendered.has(id); attempt++) {
         await wait(100);

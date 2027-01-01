@@ -56,6 +56,13 @@ export function readMobileRoll(value, isGM) {
     initiative: value.initiative === true,
     totals: value.totals,
     animations,
+    rows: value.totals.map((_, index) => {
+      const row = value.rows?.[index];
+      return {
+        label: typeof row?.label === "string" ? row.label.slice(0, 200) : "",
+        detail: typeof row?.detail === "string" ? row.detail.slice(0, 1000) : ""
+      };
+    }),
     d20Faces: Array.isArray(value.d20Faces) ? [20, 1].filter((face) => value.d20Faces.includes(face)) : []
   };
 }

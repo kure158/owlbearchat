@@ -944,7 +944,10 @@
       <p id="dice-status" role="status"></p>
       <section>
         <div class="row dice-history-heading">
-          <button type="button" class="icon-button" id="dice-history-toggle" aria-expanded="true" aria-controls="dice-history" title="Moje hody" aria-label="Moje hody"><img src="icons/rotate-ccw-clock.svg" alt="" /></button>
+          <div class="dice-controls">
+            <button type="button" class="icon-button" id="dice-history-toggle" aria-expanded="true" aria-controls="dice-history" title="Moje hody" aria-label="Moje hody"><img src="icons/rotate-ccw-clock.svg" alt="" /></button>
+            <span id="dice-history-all-row" hidden><label title="Zobrazit i hody ostatních hráčů"><input id="dice-history-all" type="checkbox" /> Vše</label></span>
+          </div>
           <button type="button" class="icon-button danger-btn" id="clear-dice-history" title="Smazat historii hodů" aria-label="Smazat historii hodů"><span class="trash-icon" aria-hidden="true"></span></button>
         </div>
         <ol id="dice-history"></ol>
