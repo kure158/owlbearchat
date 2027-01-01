@@ -1,5 +1,4 @@
 import { createId } from "./browser-compat.js";
-import { Chess } from "./vendor/chess.mjs";
 
 const CHANNEL = "com.custom.screenchat.chess";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -66,6 +65,7 @@ export async function initChessWindow(OBR, params, bindFloating) {
   const id = params.get("id");
   const peer = params.get("peer");
   if (!UUID.test(id ?? "") || !peer) return;
+  const { Chess } = await import("./vendor/chess.mjs");
   const self = await OBR.player.getConnectionId();
   const invite = params.get("invite") === "1";
   const color = invite ? "b" : "w";

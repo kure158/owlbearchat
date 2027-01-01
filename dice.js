@@ -1,5 +1,5 @@
-import { createId } from "./browser-compat.js";
-import { LOCAL_ROLL_CHANNEL, ROLL_CHANNEL } from "./mobile-protocol.js";
+import { createId, onSecondaryPress } from "./browser-compat.js";
+import { DICE_INITIATIVE_ID, LOCAL_ROLL_CHANNEL, ROLL_CHANNEL } from "./mobile-protocol.js";
 import { playRollSound } from "./roll-sound.js";
 import { announceD20Effect, openRegularModal } from "./critical-hit.js";
 
@@ -8,7 +8,6 @@ const MAX_DICE = 100;
 const MAX_BATCH = 50;
 const TOAST_READY_CHANNEL = "com.custom.screenchat.diceToastReady";
 const TOAST_ID = "com.custom.screenchat.diceToast";
-export const DICE_INITIATIVE_ID = "com.custom.screenchat.initiative";
 // Token data of the GM's Grimoire extension (HP tracker).
 export const GMG_DATA = "com.bitperfect-software.hp-tracker/data";
 const UINT32_RANGE = 2 ** 32;
@@ -453,8 +452,7 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
       mode = "";
       renderSelection();
     }, `Přidat d${sides}`);
-    button.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
+    onSecondaryPress(button, () => {
       const count = dice.get(sides) ?? 0;
       if (!count) return;
       if (count === 1) dice.delete(sides);
@@ -465,8 +463,7 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
     typeButtons.set(sides, button);
   }
   for (const value of ["ADV", "DIS"]) {
-    get(`dice-${value.toLowerCase()}`).addEventListener("contextmenu", (event) => {
-      event.preventDefault();
+    onSecondaryPress(get(`dice-${value.toLowerCase()}`), () => {
       if (mode !== value) return;
       mode = "";
       dice.delete(20);
