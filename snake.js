@@ -1,4 +1,4 @@
-import { createId, withBrowserLock } from "./browser-compat.js?v=0.12.47";
+import { createId, withBrowserLock } from "./browser-compat.js";
 const SIZE = 18;
 const START_TICK_MS = 1000 / 12;
 const SPEED_RAMP_MS = 3 * 60 * 1000;

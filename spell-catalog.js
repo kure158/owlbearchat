@@ -1,4 +1,4 @@
-import { timeoutSignal } from "./browser-compat.js?v=0.12.47";
+import { timeoutSignal } from "./browser-compat.js";
 const OFFICIAL = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/spells/";
 const SUPPLEMENTS = "https://raw.githubusercontent.com/TheGiddyLimit/homebrew/master/collection/";
 const PACKS = {

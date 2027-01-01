@@ -1,7 +1,7 @@
-import { createId } from "./browser-compat.js?v=0.12.47";
-import { LOCAL_ROLL_CHANNEL, ROLL_CHANNEL } from "./mobile-protocol.js?v=0.12.39";
-import { playRollSound } from "./roll-sound.js?v=0.12.34";
-import { announceD20Effect, openRegularModal } from "./critical-hit.js?v=0.12.47";
+import { createId } from "./browser-compat.js";
+import { LOCAL_ROLL_CHANNEL, ROLL_CHANNEL } from "./mobile-protocol.js";
+import { playRollSound } from "./roll-sound.js";
+import { announceD20Effect, openRegularModal } from "./critical-hit.js";
 
 const SIDES = [4, 6, 8, 10, 12, 20];
 const MAX_DICE = 100;
@@ -178,7 +178,8 @@ function resizeDicePanel(OBR) {
 function storedList(key) {
   try {
     const list = JSON.parse(localStorage.getItem(key));
-    return Array.isArray(list) ? list : [];
+    // A damaged entry would otherwise stop the whole panel from starting.
+    return Array.isArray(list) ? list.filter((item) => item && typeof item === "object") : [];
   } catch {
     return [];
   }
