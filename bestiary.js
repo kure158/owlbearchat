@@ -1,6 +1,7 @@
-import { createId, timeoutSignal } from "./browser-compat.js";
+import { createId, onSecondaryPress, timeoutSignal } from "./browser-compat.js";
 import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js";
 import { announceD20Effect } from "./critical-hit.js";
+import { bestiaryWindowHeight, WINDOW_BAR_HEIGHT } from "./floating-drag.js";
 import { loadSpell, searchSpells } from "./spell-catalog.js";
 import { appendSpellText, isSpellLinkTag } from "./spell-links.js";
 
@@ -18,7 +19,6 @@ const SKILLS_BY_ABILITY = {
   cha: [["Klamání", "Deception", "Klam"], ["Zastrašování", "Intimidation"],
     ["Vystupování", "Performance", "Umění"], ["Přesvědčování", "Persuasion", "Přesvědčivost"]]
 };
-const WINDOW_BAR_HEIGHT = 48;
 const LEVEL_FACT = "Úroveň";
 const LEGACY_LEVEL_FACT = "Úroveň postavy";
 const EDIT_CATEGORIES = [["Akce", "Akce"], ["Bonusové akce", "Bonus"], ["Zvláštní", "Zvláštní"]];
@@ -63,11 +63,6 @@ const SPELL_SLOT_COUNTS = [4, 3, 3, 3, 3, 2, 2, 1, 1];
 const TOKEN_LAYERS = ["CHARACTER", "PROP", "MOUNT"];
 const isToken = (item) => TOKEN_LAYERS.includes(item?.layer);
 const fileCache = new Map();
-
-export function bestiaryWindowHeight(viewportHeight, top, desiredHeight) {
-  const maximum = Math.min(viewportHeight * 0.9, viewportHeight - Math.max(0, top) - 20);
-  return Math.max(1, Math.floor(Math.min(maximum, Math.max(WINDOW_BAR_HEIGHT, desiredHeight))));
-}
 
 function showStatus(node, text) {
   node.textContent = text;
@@ -987,10 +982,7 @@ export function initSpellLibrary(OBR, creatureId, snapshot, params = new URLSear
       else setFilter(option.dataset.castingTime);
     });
   }
-  for (const element of [filterButton, filterMenu]) element.addEventListener("contextmenu", (event) => {
-    event.preventDefault();
-    setFilter("");
-  });
+  for (const element of [filterButton, filterMenu]) onSecondaryPress(element, () => setFilter(""));
   const write = (spells) => {
     localStorage.setItem(key, JSON.stringify(spells));
     render();
@@ -1966,7 +1958,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     control.addEventListener("keydown", (event) => {
       if (event.key === "ArrowDown") focusOptions(event);
     });
-    control.addEventListener("contextmenu", focusOptions);
+    onSecondaryPress(control, focusOptions);
   };
   quickBonusInput.addEventListener("input", () => {
     const type = rollAnchor?.dataset.quickRoll;
@@ -2109,10 +2101,7 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
     option.addEventListener("focus", () => showFilterLevels(option === filterSpell));
     option.addEventListener("click", () => setFilter(option.dataset.filter));
   }
-  for (const element of [filterButton, filterMenu]) element.addEventListener("contextmenu", (event) => {
-    event.preventDefault();
-    setFilter("");
-  });
+  for (const element of [filterButton, filterMenu]) onSecondaryPress(element, () => setFilter(""));
   levelInput.addEventListener("change", () => {
     if (!creature || !levelInput.validity.valid) return;
     const facts = creature.facts.filter(([label]) => label !== LEVEL_FACT);

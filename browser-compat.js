@@ -35,3 +35,40 @@ export function timeoutSignal(milliseconds) {
   setTimeout(() => controller.abort(), milliseconds);
   return controller.signal;
 }
+
+// Right click, or a long press: Safari on iPad and iPhone never sends
+// contextmenu for touch.
+export function onSecondaryPress(element, handler) {
+  let timer;
+  let origin;
+  let handled = false;
+  const cancel = () => clearTimeout(timer);
+  element.addEventListener("pointerdown", (event) => {
+    cancel();
+    handled = false;
+    if (event.pointerType !== "touch") return;
+    origin = event;
+    timer = setTimeout(() => {
+      handled = true;
+      handler(event);
+    }, 500);
+  });
+  element.addEventListener("pointermove", (event) => {
+    if (origin && Math.hypot(event.clientX - origin.clientX, event.clientY - origin.clientY) > 10) cancel();
+  });
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) element.addEventListener(type, cancel);
+  element.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    cancel();
+    if (handled) return;
+    handled = event.pointerType === "touch";
+    handler(event);
+  });
+  // The finger that held the button must not also press it.
+  element.addEventListener("click", (event) => {
+    if (!handled) return;
+    handled = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+}

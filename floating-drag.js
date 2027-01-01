@@ -1,6 +1,13 @@
 import { createId } from "./browser-compat.js";
 import { openRegularModal } from "./critical-hit.js";
 
+export const WINDOW_BAR_HEIGHT = 48;
+
+export function bestiaryWindowHeight(viewportHeight, top, desiredHeight) {
+  const maximum = Math.min(viewportHeight * 0.9, viewportHeight - Math.max(0, top) - 20);
+  return Math.max(1, Math.floor(Math.min(maximum, Math.max(WINDOW_BAR_HEIGHT, desiredHeight))));
+}
+
 function previewChannel(id) {
   return new BroadcastChannel(id);
 }
