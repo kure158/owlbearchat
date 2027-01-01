@@ -1,7 +1,7 @@
-import { createId } from "./browser-compat.js?v=0.12.47";
+import { createId } from "./browser-compat.js";
 import {
   D20_EFFECT_CHANNEL, HOST_UNAVAILABLE, INVITE_PATTERN, INVITE_REVOKED, ROLL_CHANNEL
-} from "./mobile-protocol.js?v=0.12.39";
+} from "./mobile-protocol.js";
 
 const DEFAULT_PLAYER_COLOR = "#ffdb57";
 

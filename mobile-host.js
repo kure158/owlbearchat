@@ -2,8 +2,8 @@ import {
   D20_EFFECT_CHANNEL, HOST_KEY_PATTERN, HOST_REPLACED, INVITE_PATTERN, INVITE_REVOKED,
   LOCAL_ROLL_CHANNEL, ROLL_CHANNEL,
   readD20Effect, readMobileDraft, readMobileRoll
-} from "./mobile-protocol.js?v=0.12.39";
-import { announceD20Effect } from "./critical-hit.js?v=0.12.47";
+} from "./mobile-protocol.js";
+import { announceD20Effect } from "./critical-hit.js";
 
 const CONTROL_CHANNEL = "com.custom.screenchat.mobileControl";
 const STATE_CHANNEL = "com.custom.screenchat.mobileState";

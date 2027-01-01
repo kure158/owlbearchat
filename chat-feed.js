@@ -1,4 +1,4 @@
-import { createId } from "./browser-compat.js?v=0.12.47";
+import { createId } from "./browser-compat.js";
 
 export const CHAT_CHANNEL = "com.custom.screenchat.message";
 
@@ -33,8 +33,13 @@ export function createChatFeed(OBR, metadataKey, { serveSnapshots = false, useBr
     return [...merged.values()].filter((item) => !removed.has(item.id) && active(item, now))
       .sort((a, b) => a.deliveredAt - b.deliveredAt);
   };
+  let notified;
   const notify = () => {
     const current = messages();
+    // Every message arrives twice, and any extension can change room metadata.
+    const state = JSON.stringify(current.map(({ id, deliveredAt }) => [id, deliveredAt]));
+    if (state === notified) return;
+    notified = state;
     for (const listener of listeners) {
       try { listener(current); } catch (error) { console.error(error); }
     }

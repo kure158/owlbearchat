@@ -1,8 +1,8 @@
-import { createId, timeoutSignal } from "./browser-compat.js?v=0.12.47";
-import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js?v=0.12.47";
-import { announceD20Effect } from "./critical-hit.js?v=0.12.47";
-import { loadSpell, searchSpells } from "./spell-catalog.js?v=0.12.47";
-import { appendSpellText, isSpellLinkTag } from "./spell-links.js?v=0.12.25";
+import { createId, timeoutSignal } from "./browser-compat.js";
+import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js";
+import { announceD20Effect } from "./critical-hit.js";
+import { loadSpell, searchSpells } from "./spell-catalog.js";
+import { appendSpellText, isSpellLinkTag } from "./spell-links.js";
 
 const DATA_ROOT = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/";
 const BESTIARY_URL = "https://5e.tools/bestiary.html";
@@ -1420,7 +1420,7 @@ function openBrowserEditor(params, initial, save, onSaved) {
   const token = createId();
   const url = new URL(location.href);
   url.search = new URLSearchParams({ mode: "bestiary", standalone: "1", edit: "1",
-    creature: params.get("creature"), session: token, v: params.get("v") ?? "" });
+    creature: params.get("creature"), session: token });
   const popup = window.open(url.href, "_blank", "popup,width=700,height=790,resizable=yes,scrollbars=yes");
   if (!popup) throw new Error("Prohlížeč zablokoval nové okno. Povol vyskakovací okna pro Owlbear.");
   const notify = (data) => popup.postMessage({ channel: EDITOR_CHANNEL, token, ...data }, url.origin);

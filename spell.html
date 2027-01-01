@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Vyhledání kouzla</title>
-  <link rel="stylesheet" href="theme.css?v=0.12.15" />
+  <link rel="stylesheet" href="theme.css" />
   <style>
     * { box-sizing: border-box; }
     html {
@@ -57,7 +57,7 @@
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 4px; border-bottom: 1px solid var(--border); text-align: left; }
   </style>
-  <link rel="stylesheet" href="mobile.css?v=0.12.15" />
+  <link rel="stylesheet" href="mobile.css" />
 </head>
 <body class="glass-panel">
   <header>
@@ -79,10 +79,10 @@
     </main>
   </div>
   <script type="module">
-    import { createId } from "./browser-compat.js?v=0.12.47";
-    import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.47";
-    import { searchSpells } from "./spell-catalog.js?v=0.12.47";
-    import { appendSpellText } from "./spell-links.js?v=0.12.25";
+    import { createId } from "./browser-compat.js";
+    import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js";
+    import { searchSpells } from "./spell-catalog.js";
+    import { appendSpellText } from "./spell-links.js";
     const params = new URLSearchParams(location.search);
     const mobile = params.get("mobile") === "1" && window.parent !== window;
     const OBR = mobile ? window.parent.screenChatMobile : (await import("./vendor/owlbear-sdk.mjs")).default;

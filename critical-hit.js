@@ -1,5 +1,5 @@
-import { createId, withBrowserLock } from "./browser-compat.js?v=0.12.47";
-import { D20_EFFECT_CHANNEL, readD20Effect } from "./mobile-protocol.js?v=0.12.39";
+import { createId, withBrowserLock } from "./browser-compat.js";
+import { D20_EFFECT_CHANNEL, readD20Effect } from "./mobile-protocol.js";
 
 const MODAL_LAYER = "com.custom.screenchat.modalLayer";
 
@@ -38,7 +38,6 @@ async function showD20Effect(OBR, id, face) {
   const url = new URL("critical-hit.html", import.meta.url);
   url.searchParams.set("id", id);
   url.searchParams.set("face", String(face));
-  url.searchParams.set("v", "0.12.47");
   const windowApi = OBR.modal ?? OBR.popover;
   const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(id);
   let timeout;

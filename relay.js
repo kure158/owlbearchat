@@ -30,6 +30,7 @@ const pages = new Map([
   ["/mobile-host.js", ["mobile-host.js", javascript]],
   ["/mobile-protocol.js", ["mobile-protocol.js", javascript]],
   ["/browser-compat.js", ["browser-compat.js", javascript]],
+  ["/updates.js", ["updates.js", javascript]],
   ["/chat-feed.js", ["chat-feed.js", javascript]],
   ["/theme.css", ["theme.css", "text/css; charset=utf-8"]],
   ["/mobile.css", ["mobile.css", "text/css; charset=utf-8"]]
@@ -58,6 +59,7 @@ const server = createServer(async (request, response) => {
     const body = await readFile(new URL(file, import.meta.url));
     response.writeHead(200, {
       "Content-Type": type,
+      "Cache-Control": "no-cache",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff"
     }).end(request.method === "HEAD" ? undefined : body);

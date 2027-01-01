@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#111318" />
   <title>OBR Screen Chat</title>
-  <link rel="stylesheet" href="theme.css?v=0.12.15" />
+  <link rel="stylesheet" href="theme.css" />
   <style>
     * {
       box-sizing: border-box;
@@ -713,6 +713,9 @@
       gap: 6px;
     }
 
+    #update-notice { margin: 0 0 6px; color: var(--accent-text); font-size: 0.8rem; }
+    #start-error { position: fixed; inset: 8px 8px auto; z-index: 1000; padding: 10px; color: var(--text); }
+
     .bubble {
       background: var(--glass-material);
       border: 1px solid var(--edge);
@@ -820,7 +823,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="mobile.css?v=0.12.38" />
+  <link rel="stylesheet" href="mobile.css" />
 </head>
 <body>
 
@@ -846,6 +849,8 @@
       </div>
       <button type="button" class="icon-button danger-btn" id="clear-history-btn" title="Vymazat místní historii" aria-label="Smazat historii"><span class="trash-icon" aria-hidden="true"></span></button>
     </div>
+
+    <p id="update-notice" role="status" hidden>Je nová verze. Obnov celou stránku Owlbearu.</p>
 
     <section id="chat-tab-panel" role="tabpanel" aria-labelledby="chat-tab">
     <div id="chat-history"></div>
@@ -1175,7 +1180,7 @@
         <button type="button" class="icon-button" id="apply-layout-btn" title="Uložit vzhled" aria-label="Uložit vzhled"><span class="save-icon" aria-hidden="true"></span></button>
       </div>
       <p id="settings-status" role="status" hidden></p>
-      <p class="app-version">Verze 0.12.48</p>
+      <p class="app-version" hidden></p>
       </div>
     </div>
   </section>
@@ -1248,16 +1253,42 @@
     <div id="dice-toast-result" role="status"></div>
   </aside>
 
+  <script>
+    // Classic script on purpose: it still runs when the module below cannot load.
+    (() => {
+      const mode = new URLSearchParams(location.search).get("mode");
+      if (mode === "background" || mode === "overlay") return;
+      const fail = () => {
+        if (window.screenChatStarted || document.getElementById("start-error")) return;
+        const notice = document.createElement("div");
+        notice.id = "start-error";
+        notice.className = "glass-panel";
+        notice.setAttribute("role", "alert");
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.textContent = "Zkusit znovu";
+        retry.addEventListener("click", () => location.reload());
+        notice.append("Screen Chat se nenačetl. Zkus to znovu, nebo obnov celou stránku. ", retry);
+        document.body.prepend(notice);
+      };
+      // Errors of script elements do not bubble, hence the capture phase.
+      window.addEventListener("error", (event) => {
+        if (event instanceof ErrorEvent || event.target instanceof HTMLScriptElement) fail();
+      }, true);
+      window.addEventListener("unhandledrejection", fail);
+    })();
+  </script>
   <script type="module">
-    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js?v=0.12.47";
-    import { listenForD20Effects } from "./critical-hit.js?v=0.12.47";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js?v=0.12.47";
-    import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js?v=0.12.47";
-    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js?v=0.12.48";
-    import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js?v=0.12.39";
-    import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js?v=0.12.47";
-    import { createId, withBrowserLock } from "./browser-compat.js?v=0.12.47";
-    import { CHAT_CHANNEL, createChatFeed } from "./chat-feed.js?v=0.12.48";
+    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
+    import { listenForD20Effects } from "./critical-hit.js";
+    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js";
+    import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
+    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
+    import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js";
+    import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js";
+    import { createId, withBrowserLock } from "./browser-compat.js";
+    import { CHAT_CHANNEL, createChatFeed } from "./chat-feed.js";
+    import { RELEASE, updateAvailable, watchForUpdate } from "./updates.js";
 
     const META_KEY = "com.custom.screenchat.activeMessages";
     const SPELL_MOVE_CHANNEL = "com.custom.screenchat.spellMove";
@@ -1271,7 +1302,6 @@
       snake: "com.custom.screenchat.snake",
       ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
       "token-picker": "com.custom.screenchat.tokenPicker" };
-    const APP_VERSION = "0.12.48";
     const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
     const SPELL_LIBRARY_WINDOW_PREFIX = "com.custom.screenchat.spellLibrary.";
     const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
@@ -1312,9 +1342,14 @@
     if (mobile) document.documentElement.classList.add(mobileWindow ? "mobile-window" : "mobile-main");
     if (mobile && !mobileWindow) document.getElementById("mobile-entry").hidden = false;
     const OBR = detachedEditor ? null : mobileWindow ? window.parent.screenChatMobile
-      : mobile ? (await import("./mobile.js?v=0.12.47")).mobileClient(META_KEY)
+      : mobile ? (await import("./mobile.js")).mobileClient(META_KEY)
       : (await import("./vendor/owlbear-sdk.mjs")).default;
 
+    if (RELEASE) {
+      const version = document.querySelector(".app-version");
+      version.textContent = `Verze ${RELEASE}`;
+      version.hidden = false;
+    }
     if (mode === "overlay" || mode === "background") {
       document.documentElement.classList.add("overlay-mode");
     }
@@ -1368,6 +1403,7 @@
     if (detachedEditor) initDetachedBestiaryEditor(urlParams);
     OBR?.onReady(() => {
       reportDragDestination(urlParams);
+      window.screenChatStarted = true;
       if (mode === "overlay") {
         initOverlayFeed().catch(console.error);
       } else if (mode === "background") {
@@ -1423,10 +1459,27 @@
       } else if (!mobile && mode === "snake") {
         initSnakeWindow().catch(console.error);
       } else {
-        const selectTab = initPopoverController(mobile ? OBR.publishMessage : publishMessage);
-        initDice(OBR, { mobile, floating: Boolean(floatingTab) });
-        initBestiary(OBR, (draft) => openPanel("bestiary", draft), { mobile });
-        if (floatingTab) {
+        // One broken tab must not take the others down with it.
+        const startTab = (tab, init) => {
+          try {
+            return init();
+          } catch (error) {
+            console.error(error);
+            const notice = document.createElement("p");
+            notice.setAttribute("role", "alert");
+            notice.textContent = "Tuto část se nepodařilo načíst. Obnov stránku.";
+            document.getElementById(`${tab}-tab-panel`).prepend(notice);
+          }
+        };
+        const selectTab = startTab("chat", () => initPopoverController(mobile ? OBR.publishMessage : publishMessage));
+        startTab("dice", () => initDice(OBR, { mobile, floating: Boolean(floatingTab) }));
+        startTab("bestiary", () => initBestiary(OBR, (draft) => openPanel("bestiary", draft), { mobile }));
+        if (!mobile) {
+          updateAvailable().then((available) => {
+            document.getElementById("update-notice").hidden = !available;
+          }).catch(console.warn);
+        }
+        if (floatingTab && selectTab) {
           selectTab(document.getElementById(`${floatingTab}-tab`));
           initWorkspaceWindow();
         }
@@ -1491,6 +1544,8 @@
         feed.remove([id]);
       };
 
+      const pinnedBubbles = new Map();
+      const timedBubbles = new Map();
       const renderMessages = (list) => {
         const pinned = list
           .filter((m) => Number(m.duration) === 0)
@@ -1501,32 +1556,21 @@
           .sort((a, b) => a.deliveredAt - b.deliveredAt);
 
         pinnedSection.classList.toggle("has-items", pinned.length > 0);
-        pinnedList.innerHTML = "";
-        timedList.innerHTML = "";
-
-        for (const item of pinned) {
-          pinnedList.appendChild(buildBubble(item, true));
-        }
-        for (const item of timed) {
-          timedList.appendChild(buildBubble(item, false));
-        }
+        const pinnedChanged = syncChildren(pinnedList, pinnedBubbles, pinned, buildBubble, updateBubble);
+        const timedChanged = syncChildren(timedList, timedBubbles, timed, buildBubble, updateBubble);
 
         resizeFeed();
-        if (layout.align === "flex-end") {
+        if (layout.align === "flex-end" && (pinnedChanged || timedChanged)) {
           anchor.scrollTop = anchor.scrollHeight;
         }
       };
 
-      const buildBubble = (item, isPinned) => {
+      const buildBubble = (item) => {
+        const isPinned = Number(item.duration) === 0;
         const el = document.createElement("div");
         el.className = `bubble ${isPinned ? "pinned" : ""}`;
         el.classList.toggle("question", item.question === true);
         el.style.setProperty("--bubble-color", item.color || "var(--accent)");
-
-        const timeStr = new Date(item.deliveredAt).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit"
-        });
 
         const header = document.createElement("div");
         header.className = "bubble-header";
@@ -1539,20 +1583,16 @@
         rightDiv.className = "bubble-right";
 
         const timeSpan = document.createElement("span");
-        timeSpan.textContent = item.question ? `${timeStr} · OTÁZKA`
-          : isPinned ? `${timeStr} · TRVALÉ` : timeStr;
+        timeSpan.className = "bubble-time";
 
-        rightDiv.appendChild(timeSpan);
-        if (canRemove(item, role)) {
-          const closeBtn = document.createElement("button");
-          closeBtn.className = "bubble-close";
-          closeBtn.textContent = "✕";
-          closeBtn.setAttribute("aria-label", "Skrýt zprávu z mapy");
-          closeBtn.addEventListener("click", () => {
-            removeMessageFromRoom(item.id).catch(console.error);
-          });
-          rightDiv.appendChild(closeBtn);
-        }
+        const closeBtn = document.createElement("button");
+        closeBtn.className = "bubble-close";
+        closeBtn.textContent = "✕";
+        closeBtn.setAttribute("aria-label", "Skrýt zprávu z mapy");
+        closeBtn.addEventListener("click", () => {
+          removeMessageFromRoom(item.id).catch(console.error);
+        });
+        rightDiv.append(timeSpan, closeBtn);
         header.appendChild(senderSpan);
         header.appendChild(rightDiv);
 
@@ -1565,26 +1605,42 @@
         el.appendChild(textDiv);
 
         if (!isPinned && item.duration > 0) {
-          const remaining = Math.max(50, (item.deliveredAt + item.duration) - Date.now());
           const progWrap = document.createElement("div");
           progWrap.className = "bubble-progress-wrap";
 
           const progBar = document.createElement("div");
           progBar.className = "bubble-progress";
-          progBar.style.width = `${Math.min(100, (remaining / item.duration) * 100)}%`;
-          progBar.style.transitionDuration = `${remaining}ms`;
-
           progWrap.appendChild(progBar);
           el.appendChild(progWrap);
-
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              progBar.style.width = "0%";
-            });
-          });
         }
 
+        updateBubble(el, item);
         return el;
+      };
+
+      // Only the moderator's close button and the delivery time can change.
+      const updateBubble = (el, item) => {
+        el.querySelector(".bubble-close").hidden = !canRemove(item, role);
+        if (el.dataset.deliveredAt === String(item.deliveredAt)) return;
+        el.dataset.deliveredAt = item.deliveredAt;
+        const timeStr = new Date(item.deliveredAt).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+        el.querySelector(".bubble-time").textContent = item.question ? `${timeStr} · OTÁZKA`
+          : Number(item.duration) === 0 ? `${timeStr} · TRVALÉ` : timeStr;
+
+        const progBar = el.querySelector(".bubble-progress");
+        if (!progBar) return;
+        const remaining = Math.max(50, (item.deliveredAt + item.duration) - Date.now());
+        progBar.style.transitionDuration = "0ms";
+        progBar.style.width = `${Math.min(100, (remaining / item.duration) * 100)}%`;
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            progBar.style.transitionDuration = `${remaining}ms`;
+            progBar.style.width = "0%";
+          });
+        });
       };
 
       const feed = createChatFeed(OBR, META_KEY);
@@ -1608,6 +1664,36 @@
         renderMessages(feed.messages());
       });
       feed.subscribe(syncMessages);
+    }
+
+    // Makes the container show exactly these items, in order, and leaves nodes
+    // that stay untouched: their animations, scroll and focus keep going.
+    function syncChildren(container, nodes, items, build, update) {
+      let changed = false;
+      const ids = new Set(items.map(({ id }) => id));
+      for (const [id, node] of nodes) {
+        if (ids.has(id)) continue;
+        node.remove();
+        nodes.delete(id);
+        changed = true;
+      }
+      let next = container.firstElementChild;
+      for (const item of items) {
+        let node = nodes.get(item.id);
+        if (node) {
+          update?.(node, item);
+        } else {
+          node = build(item);
+          nodes.set(item.id, node);
+        }
+        if (node === next) {
+          next = next.nextElementSibling;
+        } else {
+          container.insertBefore(node, next);
+          changed = true;
+        }
+      }
+      return changed;
     }
 
     function activeMessages(metadata) {
@@ -1669,7 +1755,7 @@
 
     function panelWindowOptions(mode, width, height, left, top, draft = {}, id = PANEL_IDS[mode]) {
       const url = new URL(window.location.href);
-      url.search = new URLSearchParams({ mode, left, top, ...draft, v: APP_VERSION });
+      url.search = new URLSearchParams({ mode, left, top, ...draft });
       return {
         id,
         url: url.href,
@@ -1857,7 +1943,7 @@
     }
 
     async function initSnakeWindow() {
-      const { initSnake, submitSnakeScore, snakeLeaderboard } = await import("./snake.js?v=0.12.47");
+      const { initSnake, submitSnakeScore, snakeLeaderboard } = await import("./snake.js");
       const shell = document.getElementById("snake-ui");
       const content = document.getElementById("snake-content");
       const id = PANEL_IDS.snake;
@@ -1933,6 +2019,9 @@
 
     async function initBackground() {
       if (!mobile) listenForD20Effects(OBR);
+      watchForUpdate(() => {
+        OBR.notification.show("Screen Chat má novou verzi. Obnov stránku, ať se načte.", "INFO").catch(console.error);
+      });
       OBR.broadcast.onMessage(TYPICO_CHANNEL, () => {
         playTypico().catch((error) => {
           console.error(error);
@@ -2095,7 +2184,7 @@
       const top = Math.min((viewportHeight - height) / 2 + offset, (viewportHeight - height) - 16);
       const id = `com.custom.screenchat.spell.${createId()}`;
       const url = new URL("spell.html", window.location.href);
-      url.search = new URLSearchParams({ q: query, id, left, top, height, v: APP_VERSION });
+      url.search = new URLSearchParams({ q: query, id, left, top, height });
       await OBR.popover.open({
         id,
         url: url.href,
@@ -2127,7 +2216,6 @@
       url.search = new URLSearchParams({
         mode: "game", game: key, width, height: expandedHeight, left, top, collapsed: Number(collapsed)
       });
-      url.searchParams.set("v", APP_VERSION);
       return {
         id: GAME_WINDOW_PREFIX + key,
         url: url.href,
@@ -2555,51 +2643,53 @@
         showStatus("Příchozí okno se nepodařilo otevřít.");
       });
 
+      const buildHistoryRow = (item) => {
+        const row = document.createElement("article");
+        row.className = "msg-item";
+        row.classList.toggle("question", item.question === true);
+        row.style.textAlign = "left";
+        row.style.setProperty("--msg-color", item.color);
+
+        const meta = document.createElement("span");
+        meta.className = "msg-meta";
+        const sender = document.createElement("span");
+        sender.className = "msg-sender";
+        sender.textContent = item.sender;
+        const time = new Date(item.deliveredAt).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+        const durationLabel = item.duration === 0 ? "trvale" : `${Math.round(item.duration / 1000)} s`;
+        const details = document.createElement("span");
+        details.append(sender, ` · ${time} · ${durationLabel}`);
+        if (item.question) details.append(" · Otázka");
+        const actions = document.createElement("span");
+        actions.className = "message-actions";
+        actions.append(
+          historyAction("reply", "Odpovědět", () => {
+            const characters = Array.from(item.text);
+            const excerpt = characters.slice(0, 100).join("") + (characters.length > 100 ? "…" : "");
+            setReply({ id: item.id, sender: item.sender, excerpt });
+            input.focus();
+          }),
+          historyAction("repeat", "Odeslat znovu", () => sendMessage(item))
+        );
+        meta.append(details, actions);
+        const body = document.createElement("span");
+        body.className = "msg-body";
+        body.textContent = item.text;
+
+        row.append(meta);
+        if (item.replyTo) row.append(createReplyPreview(item.replyTo));
+        row.append(body);
+        return row;
+      };
+
+      const historyRows = new Map();
       const renderHistory = () => {
         const previousScroll = historyList.scrollTop;
         const atBottom = historyList.scrollHeight - previousScroll - historyList.clientHeight < 60;
-        historyList.replaceChildren();
-        for (const item of history) {
-          const row = document.createElement("article");
-          row.className = "msg-item";
-          row.classList.toggle("question", item.question === true);
-          row.style.textAlign = "left";
-          row.style.setProperty("--msg-color", item.color);
-
-          const meta = document.createElement("span");
-          meta.className = "msg-meta";
-          const sender = document.createElement("span");
-          sender.className = "msg-sender";
-          sender.textContent = item.sender;
-          const time = new Date(item.deliveredAt).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit"
-          });
-          const durationLabel = item.duration === 0 ? "trvale" : `${Math.round(item.duration / 1000)} s`;
-          const details = document.createElement("span");
-          details.append(sender, ` · ${time} · ${durationLabel}`);
-          if (item.question) details.append(" · Otázka");
-          const actions = document.createElement("span");
-          actions.className = "message-actions";
-          actions.append(
-            historyAction("reply", "Odpovědět", () => {
-              const characters = Array.from(item.text);
-              const excerpt = characters.slice(0, 100).join("") + (characters.length > 100 ? "…" : "");
-              setReply({ id: item.id, sender: item.sender, excerpt });
-              input.focus();
-            }),
-            historyAction("repeat", "Odeslat znovu", () => sendMessage(item))
-          );
-          meta.append(details, actions);
-          const body = document.createElement("span");
-          body.className = "msg-body";
-          body.textContent = item.text;
-
-          row.append(meta);
-          if (item.replyTo) row.append(createReplyPreview(item.replyTo));
-          row.append(body);
-          historyList.append(row);
-        }
+        if (!syncChildren(historyList, historyRows, history, buildHistoryRow)) return;
         historyList.scrollTop = !mobile || atBottom ? historyList.scrollHeight : previousScroll;
       };
 

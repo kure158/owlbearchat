@@ -1,5 +1,5 @@
-import { createId } from "./browser-compat.js?v=0.12.47";
-import { openRegularModal } from "./critical-hit.js?v=0.12.47";
+import { createId } from "./browser-compat.js";
+import { openRegularModal } from "./critical-hit.js";
 
 function previewChannel(id) {
   return new BroadcastChannel(id);
@@ -56,8 +56,6 @@ function livePreview(OBR, surface, width, height, position) {
   const channel = previewChannel(id);
   const url = new URL("drag-preview.html", location.href);
   url.searchParams.set("id", id);
-  const version = new URL(import.meta.url).searchParams.get("v");
-  if (version) url.searchParams.set("v", version);
   const savedOpacity = surface.style.opacity;
   let drawn = false;
   let finished = false;

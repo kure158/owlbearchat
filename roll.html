@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Výsledek hodu</title>
-  <link rel="stylesheet" href="theme.css?v=0.12.15" />
+  <link rel="stylesheet" href="theme.css" />
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; width: 100%; height: 100%; background: transparent; color-scheme: only light; }
@@ -52,7 +52,7 @@
   </aside>
   <script type="module">
     import OBR from "./vendor/owlbear-sdk.mjs";
-    import { initDiceWindow } from "./dice.js?v=0.12.47";
+    import { initDiceWindow } from "./dice.js";
 
     const params = new URLSearchParams(location.search);
     document.body.dataset.position = params.get("position") || "bottom-right";

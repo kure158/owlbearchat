@@ -1,6 +1,21 @@
 # owlbearchat
 a simple chat for owlbear rodeo
 
+## Vydání nové verze
+
+Po každém nahrání do větve `main` workflow **Zveřejnit rozšíření** sestaví a zveřejní
+rozšíření na GitHub Pages. Každé vydání má vlastní složku `v/<verze>-<commit>/`, jejíž
+soubory se už nemění, takže prohlížeč nemůže smíchat soubory ze dvou verzí. Soubory
+se proto v kódu odkazují bez parametru `?v=`. Posledních 20 vydání zůstává dostupných pro
+místnosti, které jsou ještě otevřené. Číslo verze se mění jen v `manifest.json`.
+
+Workflow vyžaduje jednorázové nastavení na GitHubu: **Settings → Pages → Source →
+GitHub Actions**.
+
+Otevřená místnost nové vydání pozná a požádá o obnovení stránky. Upozornění přijde
+nejdříve 11 minut po zveřejnění, protože do té doby si prohlížeč může pamatovat starý
+`manifest.json`.
+
 ## Mobilní chat
 
 Mobilní prohlížeč zobrazí samostatné záložky **Chat**, **Kostky** a **Bestiář**. Chat podporuje
@@ -33,8 +48,8 @@ iniciativu a tlačítko pro skrytí všech zpráv z mapy.
    až se zobrazí stránka **Owlbear chat**. Na adrese s příponou `/healthz`
    server vrací `ok`.
 4. Zveřejni aktualizované soubory rozšíření na hostingu, ze kterého Owlbear Rodeo
-   načítá `manifest.json`. Pokud je to GitHub Pages ze stejné větve, stačí počkat
-   na dokončení publikace Pages. Potom znovu načti místnost Owlbearu.
+   načítá `manifest.json`. Pokud je to GitHub Pages z tohoto repozitáře, stačí počkat
+   na dokončení workflow **Zveřejnit rozšíření**. Potom znovu načti místnost Owlbearu.
 5. Jako GM otevři **Screen Chat** a klikni na ikonu telefonu vedle nastavení.
    V plovoucím okně **Mobilní chat** je předvyplněná adresa
    `https://owlbear-chat-relay.onrender.com/`. Pokud nasazuješ vlastní službu,

@@ -1,4 +1,4 @@
-import { createId } from "./browser-compat.js?v=0.12.47";
+import { createId } from "./browser-compat.js";
 import { Chess } from "./vendor/chess.mjs";
 
 const CHANNEL = "com.custom.screenchat.chess";
