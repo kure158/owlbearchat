@@ -207,8 +207,9 @@ export function recordDiceHistory(playerId, rows) {
 
 // The selected tokens that the Grimoire tracks, each with its own initiative bonus.
 async function selectedGrimoireTokens(OBR) {
-  const selection = await OBR.player.getSelection();
-  if (!selection?.length) return { tokens: [], skipped: 0 };
+  // Selecting with Shift can list the first token twice.
+  const selection = [...new Set(await OBR.player.getSelection())];
+  if (!selection.length) return { tokens: [], skipped: 0 };
   const items = await OBR.scene.items.getItems(selection);
   const tokens = items.filter((item) => item.metadata?.[GMG_DATA]?.hpTrackerActive).map((item) => {
     const bonus = Number(item.metadata[GMG_DATA].stats?.initiativeBonus);
