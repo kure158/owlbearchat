@@ -1,5 +1,5 @@
 import { createId, timeoutSignal } from "./browser-compat.js";
-import { createDiceAnnouncer, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js";
+import { createDiceAnnouncer, GMG_DATA, parseDiceFormula, recordDiceHistory, rollDice } from "./dice.js";
 import { announceD20Effect } from "./critical-hit.js";
 import { loadSpell, searchSpells } from "./spell-catalog.js";
 import { appendSpellText, isSpellLinkTag } from "./spell-links.js";
@@ -56,7 +56,6 @@ const standardBonus = (label) => standardBonusByName.get(normalize(label));
 const MODIFIER_FACTS = ["Dovednosti", "Záchrany"];
 const libraryKey = (playerId) => `com.custom.screenchat.bestiary.${playerId}`;
 const TOKEN_STATBLOCK = "com.custom.screenchat.bestiary.statblock";
-const GMG_DATA = "com.bitperfect-software.hp-tracker/data";
 const ALMANAC_API = "https://api.old.tabletop-almanac.com/api/v1/e5/statblock/";
 const ALMANAC_STATS = ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"];
 const SPELL_SLOT_COUNTS = [4, 3, 3, 3, 3, 2, 2, 1, 1];
