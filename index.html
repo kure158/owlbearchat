@@ -498,6 +498,12 @@
     }
     button:not(:disabled) { cursor: pointer; }
     button:disabled { opacity: 0.5; }
+    button { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    @media (pointer: coarse) {
+      :where(.panel-header, #composer-controls) :where(.icon-button),
+      :where(header button) { min-width: 36px; min-height: 36px; }
+      .send-btn::after { content: ""; position: absolute; inset: -8px; }
+    }
     @media (hover: hover) {
       button:where(:not(:disabled, .danger-btn, .primary-action, [aria-selected="true"], [aria-pressed="true"])):hover {
         background-color: var(--surface-2);
@@ -826,7 +832,10 @@
   <link rel="stylesheet" href="mobile.css" />
 </head>
 <body>
+  <!-- Every window of the extension is this page with other templates: the
+       script below puts only the needed ones in the page. -->
 
+  <template data-part="mobile-entry">
   <section id="mobile-entry" hidden>
     <h1>Owlbear chat</h1>
     <p id="mobile-connection" role="status"></p>
@@ -836,22 +845,27 @@
       <button type="submit" class="primary-action">Připojit se</button>
     </form>
   </section>
+  </template>
 
   <!-- =========================================
        OVLÁDACÍ PANEL (POPOVER)
        ========================================= -->
+  <template data-part="panel">
   <div id="popover-ui" class="glass-panel">
     <div class="panel-header">
+      <template data-part="tabs">
       <div id="panel-tabs" role="tablist" aria-label="Záložky">
         <button type="button" class="icon-button" id="chat-tab" role="tab" aria-selected="true" aria-controls="chat-tab-panel" title="Chat" aria-label="Chat"><img src="icons/message-square.svg" alt="" /><span class="mobile-tab-label" hidden>Chat</span></button>
         <button type="button" class="icon-button" id="dice-tab" role="tab" aria-selected="false" aria-controls="dice-tab-panel" tabindex="-1" title="Kostky" aria-label="Kostky"><img src="icons/dices.svg" alt="" /><span class="mobile-tab-label" hidden>Kostky</span></button>
         <button type="button" class="icon-button" id="bestiary-tab" role="tab" aria-selected="false" aria-controls="bestiary-tab-panel" tabindex="-1" title="Bestiář" aria-label="Bestiář"><img src="icons/book.svg" alt="" /><span class="mobile-tab-label" hidden>Bestiář</span></button>
       </div>
+      </template>
       <button type="button" class="icon-button danger-btn" id="clear-history-btn" title="Vymazat místní historii" aria-label="Smazat historii"><span class="trash-icon" aria-hidden="true"></span></button>
     </div>
 
     <p id="update-notice" role="status" hidden>Je nová verze. Obnov celou stránku Owlbearu.</p>
 
+    <template data-part="tab-chat">
     <section id="chat-tab-panel" role="tabpanel" aria-labelledby="chat-tab">
     <div id="chat-history"></div>
 
@@ -884,6 +898,8 @@
 
     <p id="status" role="status" hidden></p>
     </section>
+    </template>
+    <template data-part="tab-dice">
     <section id="dice-tab-panel" role="tabpanel" aria-labelledby="dice-tab" tabindex="0" hidden>
       <div class="dice-result-slot"><output id="dice-latest" aria-live="polite" hidden></output></div>
       <fieldset>
@@ -934,6 +950,8 @@
         <ol id="dice-history"></ol>
       </section>
     </section>
+    </template>
+    <template data-part="tab-bestiary">
     <section id="bestiary-tab-panel" role="tabpanel" aria-labelledby="bestiary-tab" tabindex="0" hidden>
       <form class="bestiary-form" id="bestiary-search">
         <label for="creature-query">Hledat příšeru na 5etools</label>
@@ -969,13 +987,18 @@
       <h2>Moje příšery</h2>
       <ul id="bestiary-library"></ul>
     </section>
+    </template>
   </div>
+  </template>
 
+  <template data-part="workspace">
   <section id="workspace-float" class="glass-panel" hidden>
     <header class="row settings-heading"><h1 id="workspace-title"></h1><button type="button" id="workspace-close" aria-label="Zavřít kartu">×</button></header>
   </section>
+  </template>
 
-  <section id="snake-ui" class="glass-panel" hidden>
+  <template data-part="snake">
+  <section id="snake-ui" class="glass-panel">
     <header class="row settings-heading"><h1>Snake</h1><button type="button" id="snake-close" aria-label="Zavřít Snake">×</button></header>
     <div id="snake-content">
       <div class="row"><button id="snake-start" type="button">Hrát</button><output id="snake-points">0 bodů</output></div>
@@ -984,8 +1007,10 @@
       <section id="snake-leaderboard" hidden><strong>Nejlepší skóre</strong><ol id="snake-scores"></ol></section>
     </div>
   </section>
+  </template>
 
-  <section id="bestiary-window" class="glass-panel" aria-labelledby="creature-title" hidden>
+  <template data-part="bestiary">
+  <section id="bestiary-window" class="glass-panel" aria-labelledby="creature-title">
     <header>
       <div class="creature-heading"><h1 id="creature-title">Bestiář</h1><p id="creature-subtitle"></p></div>
       <span id="creature-vitals"></span>
@@ -1065,8 +1090,10 @@
       <div id="creature-action-description"></div>
     </div>
   </section>
+  </template>
 
-  <section id="spell-library-window" class="glass-panel" hidden>
+  <template data-part="spell-library">
+  <section id="spell-library-window" class="glass-panel">
     <header class="settings-heading"><div class="creature-heading"><h1>Knihovna</h1><p id="spell-library-creature"></p></div><button type="button" id="spell-library-close" aria-label="Zavřít knihovnu">×</button></header>
     <div id="spell-library-content">
       <div id="spell-library-search"></div>
@@ -1103,8 +1130,10 @@
       <div id="spell-library-detail-description"></div>
     </div>
   </section>
+  </template>
 
-  <section id="chess-ui" class="glass-panel" hidden>
+  <template data-part="chess">
+  <section id="chess-ui" class="glass-panel">
     <header class="settings-heading"><strong id="chess-title">Šachy</strong><button type="button" id="chess-close" aria-label="Zavřít šachy">×</button></header>
     <div id="chess-content">
     <p id="chess-status" role="status"></p>
@@ -1113,13 +1142,17 @@
     <div id="chess-options" hidden><label>Proměna pěšce <select id="chess-promotion"><option value="q">Dáma</option><option value="r">Věž</option><option value="b">Střelec</option><option value="n">Jezdec</option></select></label></div>
     </div>
   </section>
+  </template>
 
-  <section id="token-picker" class="glass-panel" hidden>
+  <template data-part="token-picker">
+  <section id="token-picker" class="glass-panel">
     <header class="row settings-heading"><h1>Uložit příšeru do tokenu</h1><button id="token-picker-close" type="button" aria-label="Zavřít výběr">×</button></header>
     <div id="token-picker-content"><p id="token-picker-status" role="status"></p><ul id="token-picker-list"></ul></div>
   </section>
+  </template>
 
-  <section id="settings-ui" class="glass-panel" hidden>
+  <template data-part="settings">
+  <section id="settings-ui" class="glass-panel">
     <div class="display-settings">
       <div class="row settings-heading">
         <h1>Okno příchozích zpráv</h1>
@@ -1184,7 +1217,9 @@
       </div>
     </div>
   </section>
+  </template>
 
+  <template data-part="mobile-invites">
   <section id="mobile-host" class="glass-panel" aria-labelledby="mobile-heading" hidden>
     <div class="display-settings">
       <div class="row settings-heading">
@@ -1214,8 +1249,10 @@
       </div>
     </div>
   </section>
+  </template>
 
-  <section id="game-ui" class="glass-panel" aria-labelledby="game-title" hidden>
+  <template data-part="game">
+  <section id="game-ui" class="glass-panel" aria-labelledby="game-title">
     <header>
       <strong id="game-title"></strong>
       <a id="game-link" target="_blank" rel="noopener noreferrer">Otevřít samostatně</a>
@@ -1224,10 +1261,12 @@
     </header>
     <iframe id="game-frame" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allowfullscreen></iframe>
   </section>
+  </template>
 
   <!-- =========================================
        OKNO PŘÍCHOZÍCH ZPRÁV
        ========================================= -->
+  <template data-part="overlay">
   <div id="overlay-ui">
     <div class="chat-box-anchor size-medium" id="chat-anchor">
       <div class="pinned-section" id="pinned-section">
@@ -1237,7 +1276,9 @@
       <div class="stream-section" id="timed-list"></div>
     </div>
   </div>
+  </template>
 
+  <template data-part="initiative">
   <aside id="dice-results" class="glass-panel" hidden aria-label="Výsledky iniciativy">
     <header>
       <strong>Iniciativa</strong>
@@ -1248,18 +1289,81 @@
     </header>
     <div id="dice-results-content"><ol id="initiative-results-list"></ol><p id="initiative-status" role="status"></p></div>
   </aside>
+  </template>
+  <template data-part="dice-toast">
   <aside id="dice-toast" class="glass-panel" hidden>
     <div id="dice-animation" aria-hidden="true" hidden></div>
     <div id="dice-toast-result" role="status"></div>
   </aside>
+  </template>
 
   <script>
-    // Classic script on purpose: it still runs when the module below cannot load.
+    // Classic script on purpose: it runs before the first paint and still works
+    // when a module below cannot load.
     (() => {
-      const mode = new URLSearchParams(location.search).get("mode");
-      if (mode === "background" || mode === "overlay") return;
+      const params = new URLSearchParams(location.search);
+      const mode = params.get("mode");
+      const embedded = window.parent !== window;
+      const detachedEditor = mode === "bestiary" && params.get("standalone") === "1";
+      const mobileWindow = params.get("mobile") === "1" && embedded;
+      const mobile = !detachedEditor && (mobileWindow || (!embedded && location.pathname === "/"));
+      const games = ["doom", "mario", "flappy", "pacman"];
+      const windowSize = "floating-drag critical-hit windows browser-compat mobile-protocol";
+
+      // parts: templates to show; modules: the first one starts the window, the
+      // rest is only preloaded so that nested imports do not wait in a queue.
+      const windows = {
+        background: { parts: [], className: "overlay-mode", modules: `background bestiary chat-feed chess-game dice
+          messages mobile-host roll-sound updates spell-catalog spell-links ${windowSize}` },
+        overlay: { className: "overlay-mode", modules: "overlay messages chat-feed browser-compat mobile-protocol" },
+        settings: { modules: `settings dice mobile-host roll-sound updates ${windowSize}` },
+        bestiary: { className: "bestiary-window",
+          modules: `bestiary-windows bestiary dice roll-sound spell-catalog spell-links ${windowSize}` },
+        "spell-library": { modules: `bestiary-windows bestiary dice roll-sound spell-catalog spell-links ${windowSize}` },
+        "token-picker": { modules: `bestiary-windows bestiary dice roll-sound spell-catalog spell-links ${windowSize}` },
+        chess: { modules: `games chess-game messages chat-feed ${windowSize}` },
+        initiative: { className: "dice-window", modules: `dice-windows dice roll-sound ${windowSize}` },
+        "dice-toast": { className: "dice-window", modules: `dice-windows dice roll-sound ${windowSize}` }
+      };
+      windows.game = games.includes(params.get("game"))
+        ? { className: "game-window", modules: `games messages chat-feed ${windowSize}` } : undefined;
+      if (!mobile) {
+        windows.snake = { modules: `games snake messages chat-feed ${windowSize}` };
+        windows["mobile-invites"] = windows.settings;
+      }
+
+      const panelModules = `panel chat-feed messages updates ${windowSize}`;
+      const tabModules = { chat: "chat chess-game roll-sound", dice: "dice roll-sound",
+        bestiary: "bestiary dice roll-sound spell-catalog spell-links" };
+      const workspaceTab = mobile ? null : /^tab-(chat|dice|bestiary)$/.exec(mode)?.[1] ?? null;
+      const view = (Object.prototype.hasOwnProperty.call(windows, mode) && windows[mode]) || (workspaceTab ? {
+        parts: ["workspace", "panel", mode], modules: `${panelModules} ${tabModules[workspaceTab]}`
+      } : {
+        parts: [...(mobile && !mobileWindow ? ["mobile-entry"] : []), "panel", "tabs", "tab-chat", "tab-dice", "tab-bestiary"],
+        modules: `${panelModules} ${Object.values(tabModules).join(" ")}`
+      });
+
+      const modules = [...new Set(view.modules.split(/\s+/))];
+      for (const name of ["context", ...modules, ...(mobile || detachedEditor ? [] : ["vendor/owlbear-sdk"])]) {
+        const link = document.createElement("link");
+        link.rel = "modulepreload";
+        link.href = name.startsWith("vendor/") ? `./${name}.mjs` : `./${name}.js`;
+        document.head.append(link);
+      }
+      if (view.className) document.documentElement.classList.add(view.className);
+      if (mobile) document.documentElement.classList.add(mobileWindow ? "mobile-window" : "mobile-main");
+      for (const name of view.parts ?? [mode]) {
+        const template = document.querySelector(`template[data-part="${name}"]`);
+        template.replaceWith(template.content);
+      }
+      if (workspaceTab) {
+        document.getElementById(`${workspaceTab}-tab-panel`).hidden = false;
+        document.getElementById("clear-history-btn").hidden = workspaceTab !== "chat";
+      }
+      if (mobile && !mobileWindow) document.getElementById("mobile-entry").hidden = false;
+
       const fail = () => {
-        if (window.screenChatStarted || document.getElementById("start-error")) return;
+        if (mode === "background" || mode === "overlay" || document.getElementById("start-error")) return;
         const notice = document.createElement("div");
         notice.id = "start-error";
         notice.className = "glass-panel";
@@ -1271,1652 +1375,43 @@
         notice.append("Screen Chat se nenačetl. Zkus to znovu, nebo obnov celou stránku. ", retry);
         document.body.prepend(notice);
       };
+      window.screenChat = { params, mode, mobile, mobileWindow, detachedEditor, workspaceTab,
+        entry: `./${modules[0]}.js`, started: false, fail };
       // Errors of script elements do not bubble, hence the capture phase.
       window.addEventListener("error", (event) => {
-        if (event instanceof ErrorEvent || event.target instanceof HTMLScriptElement) fail();
+        if (!window.screenChat.started &&
+          (event instanceof ErrorEvent || event.target instanceof HTMLScriptElement)) fail();
       }, true);
-      window.addEventListener("unhandledrejection", fail);
+      window.addEventListener("unhandledrejection", () => { if (!window.screenChat.started) fail(); });
     })();
   </script>
   <script type="module">
-    import { DICE_INITIATIVE_ID, dicePresetKey, initDice, initDiceWindow, listenForDiceRolls } from "./dice.js";
-    import { listenForD20Effects } from "./critical-hit.js";
-    import { bestiaryWindowHeight, initBestiary, initBestiaryWindow, initDetachedBestiaryEditor, initTokenMenus, initTokenPicker, initSpellLibrary } from "./bestiary.js";
-    import { challengeChess, initChessWindow, listenForChess } from "./chess-game.js";
-    import { initMobileControls, initMobileHost, relayOrigin } from "./mobile-host.js";
-    import { LAYOUT_CHANNEL, MESSAGE_DURATIONS, MOBILE_TEXT_LIMIT, TYPICO_CHANNEL } from "./mobile-protocol.js";
-    import { bindWindowDrag, attachDragPreview, reportDragDestination } from "./floating-drag.js";
-    import { createId, withBrowserLock } from "./browser-compat.js";
-    import { CHAT_CHANNEL, createChatFeed } from "./chat-feed.js";
-    import { RELEASE, updateAvailable, watchForUpdate } from "./updates.js";
+    import { detachedEditor, META_KEY, mobile, mobileWindow, urlParams, useOwlbear } from "./context.js";
 
-    const META_KEY = "com.custom.screenchat.activeMessages";
-    const SPELL_MOVE_CHANNEL = "com.custom.screenchat.spellMove";
-    const OVERLAY_ERROR_CHANNEL = "com.custom.screenchat.overlayError";
-    const OVERLAY_ID = "com.custom.screenchat.feed";
-    const SETTINGS_ID = "com.custom.screenchat.settings";
-    const MOBILE_INVITES_ID = "com.custom.screenchat.mobileInvites";
-    const WORKSPACE_TABS = { "tab-chat": "Chat", "tab-dice": "Kostky", "tab-bestiary": "Bestiář" };
-    const PANEL_IDS = { settings: SETTINGS_ID, "mobile-invites": MOBILE_INVITES_ID,
-      bestiary: "com.custom.screenchat.bestiary", initiative: DICE_INITIATIVE_ID,
-      snake: "com.custom.screenchat.snake",
-      ...Object.fromEntries(Object.keys(WORKSPACE_TABS).map((tab) => [tab, `com.custom.screenchat.${tab}`])),
-      "token-picker": "com.custom.screenchat.tokenPicker" };
-    const BESTIARY_WINDOW_PREFIX = PANEL_IDS.bestiary + ".";
-    const SPELL_LIBRARY_WINDOW_PREFIX = "com.custom.screenchat.spellLibrary.";
-    const GAME_WINDOW_PREFIX = "com.custom.screenchat.game.";
-    const GAME_BAR_HEIGHT = 48;
-    const GAMES = {
-      doom: { name: "DOOM", url: "https://archive.org/embed/msdos_DOOM_1993", width: 780, height: 560 },
-      mario: { name: "Super Mario Bros.", url: "https://retrogamespace.com/games/super-mario-bros", width: 780, height: 560 },
-      flappy: { name: "Flappy Bird", url: "https://nolanjp.github.io/flappybird-web/", width: 420, height: 560 },
-      pacman: { name: "Pac-Man", url: "https://masonicgit.github.io/pacman/", width: 480, height: 560 }
+    const [{ start }, OBR] = await Promise.all([
+      import(window.screenChat.entry),
+      detachedEditor ? null
+        : mobileWindow ? window.parent.screenChatMobile
+        : mobile ? import("./mobile.js").then(({ mobileClient }) => mobileClient(META_KEY))
+        : import("./vendor/owlbear-sdk.mjs").then((sdk) => sdk.default)
+    ]);
+    useOwlbear(OBR);
+
+    const run = async () => {
+      window.screenChat.started = true;
+      const started = Promise.resolve().then(start).catch((error) => {
+        console.error(error);
+        window.screenChat.fail();
+      });
+      if (urlParams.has("dragPreview")) {
+        // Keep the dragged copy on screen until this window has its content.
+        const { reportDragDestination } = await import("./floating-drag.js");
+        await Promise.race([started, new Promise((resolve) => setTimeout(resolve, 400))]);
+        reportDragDestination(urlParams);
+      }
     };
-    const LAYOUT_KEY = "obr_screenchat_layout_v3";
-    const BACKUP_FORMAT = "owlbear-screen-chat";
-    const BACKUP_VERSION = 1;
-    const SEND_WINDOW_MS = 10000;
-    const MAX_SENDS = 4;
-    const MAX_HISTORY_SENDS = 3;
-    const RAPID_SEND_MS = 2 * 60 * 1000;
-    const TEXT_LIMIT_MS = 10 * 60 * 1000;
-    const RAPID_TEXT_LIMIT = 200;
-    const DIMENSION_LIMITS = { width: [120, 600], height: [180, 380] };
-    const MODERATION_DURATION_MS = 5 * 60 * 1000;
-
-    const DEFAULT_LAYOUT = {
-      size: "medium",
-      width: 440,
-      height: 260,
-      align: "flex-end",
-      position: "bottom-left",
-      rollPosition: "bottom-right"
-    };
-
-    const urlParams = new URLSearchParams(window.location.search);
-    const mode = urlParams.get("mode");
-    const detachedEditor = mode === "bestiary" && urlParams.get("standalone") === "1";
-    const mobileWindow = urlParams.get("mobile") === "1" && window.parent !== window;
-    const mobile = !detachedEditor && (mobileWindow || (window.parent === window && window.location.pathname === "/"));
-    const floatingTab = !mobile && Object.prototype.hasOwnProperty.call(WORKSPACE_TABS, mode) ? mode.slice(4) : null;
-    if (mobile) document.documentElement.classList.add(mobileWindow ? "mobile-window" : "mobile-main");
-    if (mobile && !mobileWindow) document.getElementById("mobile-entry").hidden = false;
-    const OBR = detachedEditor ? null : mobileWindow ? window.parent.screenChatMobile
-      : mobile ? (await import("./mobile.js")).mobileClient(META_KEY)
-      : (await import("./vendor/owlbear-sdk.mjs")).default;
-
-    if (RELEASE) {
-      const version = document.querySelector(".app-version");
-      version.textContent = `Verze ${RELEASE}`;
-      version.hidden = false;
-    }
-    if (mode === "overlay" || mode === "background") {
-      document.documentElement.classList.add("overlay-mode");
-    }
-    if (mode === "settings") {
-      document.getElementById("popover-ui").style.display = "none";
-      document.getElementById("settings-ui").hidden = false;
-    }
-    if (mode === "mobile-invites") {
-      document.getElementById("popover-ui").style.display = "none";
-    }
-    if (mode === "bestiary") {
-      document.documentElement.classList.add("bestiary-window");
-      document.getElementById("popover-ui").style.display = "none";
-      document.getElementById("bestiary-window").hidden = false;
-    }
-    if (mode === "chess") {
-      document.getElementById("popover-ui").style.display = "none";
-      document.getElementById("chess-ui").hidden = false;
-    }
-    if (mode === "token-picker") {
-      document.getElementById("popover-ui").style.display = "none";
-      document.getElementById("token-picker").hidden = false;
-    }
-    if (mode === "spell-library") {
-      document.getElementById("popover-ui").style.display = "none";
-      document.getElementById("spell-library-window").hidden = false;
-    }
-    const gameKey = urlParams.get("game");
-    const game = mode === "game" && Object.prototype.hasOwnProperty.call(GAMES, gameKey) ? GAMES[gameKey] : null;
-    if (game) {
-      document.documentElement.classList.add("game-window");
-      document.getElementById("popover-ui").style.display = "none";
-      document.getElementById("game-ui").hidden = false;
-      document.getElementById("game-title").textContent = game.name;
-      document.getElementById("game-link").href = game.url;
-      const frame = document.getElementById("game-frame");
-      frame.title = game.name;
-      frame.hidden = mobile || urlParams.get("collapsed") === "1";
-      if (!mobile) frame.src = game.url;
-    }
-    if (mode === "initiative" || mode === "dice-toast") {
-      document.documentElement.classList.add("dice-window");
-      document.getElementById("popover-ui").style.display = "none";
-    }
-    if (!mobile && mode === "snake") {
-      document.getElementById("popover-ui").hidden = true;
-      document.getElementById("snake-ui").hidden = false;
-    }
-    if (mode === "dice-toast") initDiceWindow(OBR, mode, urlParams);
-
-    if (detachedEditor) initDetachedBestiaryEditor(urlParams);
-    OBR?.onReady(() => {
-      reportDragDestination(urlParams);
-      window.screenChatStarted = true;
-      if (mode === "overlay") {
-        initOverlayFeed().catch(console.error);
-      } else if (mode === "background") {
-        initBackground().catch(console.error);
-      } else if (mode === "settings") {
-        initSettings();
-      } else if (mode === "mobile-invites") {
-        if (!mobile) initMobileInviteWindow();
-      } else if (mode === "bestiary") {
-        const instance = urlParams.get("instance");
-        const id = instance ? BESTIARY_WINDOW_PREFIX + instance : PANEL_IDS.bestiary;
-        initBestiaryWindow(OBR, urlParams, {
-          mobile, id,
-          openSpellLibrary: mobile ? undefined : async (creature) => {
-            const instance = createId();
-            sessionStorage.setItem(SPELL_LIBRARY_WINDOW_PREFIX + instance, JSON.stringify(creature));
-            const [vw, vh] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
-            const width = Math.min(520, Math.max(1, vw - 32));
-            const top = Math.max(0, Math.floor((vh - bestiaryWindowHeight(vh, 0, vh)) / 2));
-            const height = bestiaryWindowHeight(vh, top, vh);
-            await OBR.popover.open(panelWindowOptions("spell-library", width, height, (vw - width) / 2,
-              top, { creature: creature.id, instance, floatingHeight: height }, SPELL_LIBRARY_WINDOW_PREFIX + instance));
-          },
-          bindDrag: (header, draft, onError) => initPanelDrag("bestiary", header,
-            () => ({ ...draft(), ...(instance ? { instance } : {}) }), onError, id)
-        });
-      } else if (mode === "spell-library") {
-        const instance = urlParams.get("instance");
-        const creature = urlParams.get("creature");
-        const id = SPELL_LIBRARY_WINDOW_PREFIX + instance;
-        let snapshot;
-        try { snapshot = JSON.parse(sessionStorage.getItem(id)); } catch (error) { console.error(error); }
-        const readLibraryDraft = initSpellLibrary(OBR, creature, snapshot, urlParams);
-        document.getElementById("spell-library-close").addEventListener("click", () => {
-          sessionStorage.removeItem(id);
-          OBR.popover.close(id).catch(console.error);
-        });
-        bindFloatingPanel("spell-library", document.querySelector("#spell-library-window header"),
-          document.getElementById("spell-library-content"), () => ({ creature, instance, ...readLibraryDraft?.() }), id);
-      } else if (mode === "chess") {
-        initChessWindow(OBR, urlParams, bindFloatingPanel).catch(console.error);
-      } else if (mode === "token-picker") {
-        initTokenPicker(OBR, urlParams.get("token"), PANEL_IDS["token-picker"]);
-        bindFloatingPanel("token-picker", document.querySelector("#token-picker header"),
-          document.getElementById("token-picker-content"), () => ({ token: urlParams.get("token") }));
-      } else if (game) {
-        initGameWindow(gameKey);
-      } else if (mode === "initiative") {
-        initDiceWindow(OBR, mode, urlParams, false,
-          (header, draft, onError) => initPanelDrag("initiative", header, draft, onError));
-      } else if (mode === "dice-toast") {
-        initDiceWindow(OBR, mode, urlParams, true);
-      } else if (!mobile && mode === "snake") {
-        initSnakeWindow().catch(console.error);
-      } else {
-        // One broken tab must not take the others down with it.
-        const startTab = (tab, init) => {
-          try {
-            return init();
-          } catch (error) {
-            console.error(error);
-            const notice = document.createElement("p");
-            notice.setAttribute("role", "alert");
-            notice.textContent = "Tuto část se nepodařilo načíst. Obnov stránku.";
-            document.getElementById(`${tab}-tab-panel`).prepend(notice);
-          }
-        };
-        const selectTab = startTab("chat", () => initPopoverController(mobile ? OBR.publishMessage : publishMessage));
-        startTab("dice", () => initDice(OBR, { mobile, floating: Boolean(floatingTab) }));
-        startTab("bestiary", () => initBestiary(OBR, (draft) => openPanel("bestiary", draft), { mobile }));
-        if (!mobile) {
-          updateAvailable().then((available) => {
-            document.getElementById("update-notice").hidden = !available;
-          }).catch(console.warn);
-        }
-        if (floatingTab && selectTab) {
-          selectTab(document.getElementById(`${floatingTab}-tab`));
-          initWorkspaceWindow();
-        }
-        if (mobile) {
-          listenForDiceRolls(OBR);
-          listenForD20Effects(OBR);
-          const apply = (value) => {
-            const layout = normalizeLayout(value);
-            const history = document.getElementById("chat-history");
-            history.dataset.size = layout.size;
-            history.classList.toggle("align-bottom", layout.align === "flex-end");
-          };
-          apply(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT));
-          OBR.broadcast.onMessage(LAYOUT_CHANNEL, ({ data }) => apply(data));
-        }
-      }
-    });
-
-    // =====================================================
-    // 1. OVERLAY: Čte zprávy z Room Metadata
-    // =====================================================
-    async function initOverlayFeed() {
-      const anchor = document.getElementById("chat-anchor");
-      const playerId = OBR.player.id;
-      let role = await OBR.player.getRole();
-      const pinnedSection = document.getElementById("pinned-section");
-      const pinnedList = document.getElementById("pinned-list");
-      const timedList = document.getElementById("timed-list");
-
-      const layout = normalizeLayout(Object.fromEntries(urlParams));
-      anchor.classList.remove("size-small", "size-medium", "size-large");
-      anchor.classList.add(`size-${layout.size || "medium"}`);
-      anchor.classList.toggle("align-bottom", layout.align === "flex-end");
-
-      let expiryTimer;
-      let requestedHeight;
-      let resize = Promise.resolve();
-      const maxHeight = Number(urlParams.get("maxHeight")) || layout.height;
-      const resizeFeed = () => {
-        const shown = [pinnedSection, timedList].filter((section) => section.offsetHeight > 0);
-        const height = Math.min(maxHeight, Math.max(28,
-          20 + shown.reduce((sum, section) => sum + section.offsetHeight, 0) + Math.max(0, shown.length - 1) * 6));
-        if (height === requestedHeight) return;
-        requestedHeight = height;
-        resize = resize.then(async () => {
-          await OBR.popover.setHeight(OVERLAY_ID, height);
-          if (layout.align === "flex-end") anchor.scrollTop = anchor.scrollHeight;
-        }).catch(console.error);
-      };
-
-      const canRemove = (item, playerRole) =>
-        item.kind !== "roll" && (canModerate(playerRole) || Boolean(playerId && item.senderId === playerId));
-
-      const removeMessageFromRoom = async (id) => {
-        const playerRole = await OBR.player.getRole();
-        const item = feed.messages().find((message) => message.id === id);
-        if (!item || !canRemove(item, playerRole)) return;
-        await sendRoomChange({ type: "remove", ids: [id] }, async () => {
-          const meta = await OBR.room.getMetadata();
-          await OBR.room.setMetadata({ [META_KEY]: activeMessages(meta).filter((message) => message.id !== id) });
-        });
-        feed.remove([id]);
-      };
-
-      const pinnedBubbles = new Map();
-      const timedBubbles = new Map();
-      const renderMessages = (list) => {
-        const pinned = list
-          .filter((m) => Number(m.duration) === 0)
-          .sort((a, b) => a.deliveredAt - b.deliveredAt);
-
-        const timed = list
-          .filter((m) => Number(m.duration) > 0)
-          .sort((a, b) => a.deliveredAt - b.deliveredAt);
-
-        pinnedSection.classList.toggle("has-items", pinned.length > 0);
-        const pinnedChanged = syncChildren(pinnedList, pinnedBubbles, pinned, buildBubble, updateBubble);
-        const timedChanged = syncChildren(timedList, timedBubbles, timed, buildBubble, updateBubble);
-
-        resizeFeed();
-        if (layout.align === "flex-end" && (pinnedChanged || timedChanged)) {
-          anchor.scrollTop = anchor.scrollHeight;
-        }
-      };
-
-      const buildBubble = (item) => {
-        const isPinned = Number(item.duration) === 0;
-        const el = document.createElement("div");
-        el.className = `bubble ${isPinned ? "pinned" : ""}`;
-        el.classList.toggle("question", item.question === true);
-        el.style.setProperty("--bubble-color", item.color || "var(--accent)");
-
-        const header = document.createElement("div");
-        header.className = "bubble-header";
-
-        const senderSpan = document.createElement("span");
-        senderSpan.className = "bubble-sender";
-        senderSpan.textContent = item.sender;
-
-        const rightDiv = document.createElement("div");
-        rightDiv.className = "bubble-right";
-
-        const timeSpan = document.createElement("span");
-        timeSpan.className = "bubble-time";
-
-        const closeBtn = document.createElement("button");
-        closeBtn.className = "bubble-close";
-        closeBtn.textContent = "✕";
-        closeBtn.setAttribute("aria-label", "Skrýt zprávu z mapy");
-        closeBtn.addEventListener("click", () => {
-          removeMessageFromRoom(item.id).catch(console.error);
-        });
-        rightDiv.append(timeSpan, closeBtn);
-        header.appendChild(senderSpan);
-        header.appendChild(rightDiv);
-
-        const textDiv = document.createElement("div");
-        textDiv.className = "bubble-text";
-        textDiv.textContent = item.text;
-
-        el.appendChild(header);
-        if (item.replyTo) el.appendChild(createReplyPreview(item.replyTo));
-        el.appendChild(textDiv);
-
-        if (!isPinned && item.duration > 0) {
-          const progWrap = document.createElement("div");
-          progWrap.className = "bubble-progress-wrap";
-
-          const progBar = document.createElement("div");
-          progBar.className = "bubble-progress";
-          progWrap.appendChild(progBar);
-          el.appendChild(progWrap);
-        }
-
-        updateBubble(el, item);
-        return el;
-      };
-
-      // Only the moderator's close button and the delivery time can change.
-      const updateBubble = (el, item) => {
-        el.querySelector(".bubble-close").hidden = !canRemove(item, role);
-        if (el.dataset.deliveredAt === String(item.deliveredAt)) return;
-        el.dataset.deliveredAt = item.deliveredAt;
-        const timeStr = new Date(item.deliveredAt).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit"
-        });
-        el.querySelector(".bubble-time").textContent = item.question ? `${timeStr} · OTÁZKA`
-          : Number(item.duration) === 0 ? `${timeStr} · TRVALÉ` : timeStr;
-
-        const progBar = el.querySelector(".bubble-progress");
-        if (!progBar) return;
-        const remaining = Math.max(50, (item.deliveredAt + item.duration) - Date.now());
-        progBar.style.transitionDuration = "0ms";
-        progBar.style.width = `${Math.min(100, (remaining / item.duration) * 100)}%`;
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            progBar.style.transitionDuration = `${remaining}ms`;
-            progBar.style.width = "0%";
-          });
-        });
-      };
-
-      const feed = createChatFeed(OBR, META_KEY);
-      const syncMessages = (messages) => {
-        renderMessages(messages);
-        clearTimeout(expiryTimer);
-        const nextExpiry = Math.min(...messages
-          .filter((message) => message.duration > 0)
-          .map((message) => message.deliveredAt + message.duration));
-        if (Number.isFinite(nextExpiry)) {
-          expiryTimer = setTimeout(() => syncMessages(feed.messages()), Math.max(0, nextExpiry - Date.now()));
-        }
-      };
-
-      OBR.player.onChange((player) => {
-        if (role === player.role) return;
-        role = player.role;
-        renderMessages(feed.messages());
-      });
-      watchTemporaryModeration(() => {
-        renderMessages(feed.messages());
-      });
-      feed.subscribe(syncMessages);
-    }
-
-    // Makes the container show exactly these items, in order, and leaves nodes
-    // that stay untouched: their animations, scroll and focus keep going.
-    function syncChildren(container, nodes, items, build, update) {
-      let changed = false;
-      const ids = new Set(items.map(({ id }) => id));
-      for (const [id, node] of nodes) {
-        if (ids.has(id)) continue;
-        node.remove();
-        nodes.delete(id);
-        changed = true;
-      }
-      let next = container.firstElementChild;
-      for (const item of items) {
-        let node = nodes.get(item.id);
-        if (node) {
-          update?.(node, item);
-        } else {
-          node = build(item);
-          nodes.set(item.id, node);
-        }
-        if (node === next) {
-          next = next.nextElementSibling;
-        } else {
-          container.insertBefore(node, next);
-          changed = true;
-        }
-      }
-      return changed;
-    }
-
-    function activeMessages(metadata) {
-      const list = metadata?.[META_KEY];
-      if (!Array.isArray(list)) return [];
-
-      const now = Date.now();
-      return list.filter((message) => message &&
-        (message.duration === 0 || message.deliveredAt + message.duration > now));
-    }
-
-    function updateRoomMessages(update) {
-      return withBrowserLock(`${META_KEY}.${OBR.room.id}`, update);
-    }
-
-    async function sendRoomChange(data, update, isConnected = () => true) {
-      const results = await Promise.allSettled([
-        Promise.resolve().then(() => updateRoomMessages(update)),
-        Promise.resolve().then(() => {
-          if (!isConnected()) throw new Error("Chat connection closed");
-          return OBR.broadcast.sendMessage(CHAT_CHANNEL, data, { destination: "ALL" });
-        })
-      ]);
-      if (results.every(({ status }) => status === "rejected")) throw results[0].reason;
-      for (const result of results) {
-        if (result.status === "rejected") console.warn("Přenos zprávy", result.reason);
-      }
-    }
-
-    async function publishMessage(message, isConnected = () => true) {
-      if (!isConnected()) throw new Error("Chat connection closed");
-      const item = { ...message, id: createId(), deliveredAt: Date.now() };
-      await sendRoomChange({ type: "message", item }, async () => {
-        const metadata = await OBR.room.getMetadata();
-        if (!isConnected()) throw new Error("Chat connection closed");
-        await OBR.room.setMetadata({ [META_KEY]: [...activeMessages(metadata), item] });
-      }, isConnected);
-      return item;
-    }
-
-    async function clearRoomMessages(isConnected = () => true) {
-      if (!isConnected()) throw new Error("Chat connection closed");
-      await sendRoomChange({ type: "clear" }, async () => {
-        if (!isConnected()) throw new Error("Chat connection closed");
-        await OBR.room.setMetadata({ [META_KEY]: [] });
-      }, isConnected);
-    }
-
-    function chatMessages(metadata) {
-      return activeMessages(metadata).filter((item) => item.kind !== "roll");
-    }
-
-    function createReplyPreview(reply) {
-      const preview = document.createElement("span");
-      preview.className = "reply-preview";
-      preview.textContent = `↳ ${reply.sender}: ${reply.excerpt}`;
-      return preview;
-    }
-
-    function panelWindowOptions(mode, width, height, left, top, draft = {}, id = PANEL_IDS[mode]) {
-      const url = new URL(window.location.href);
-      url.search = new URLSearchParams({ mode, left, top, ...draft });
-      return {
-        id,
-        url: url.href,
-        width,
-        height,
-        anchorReference: "POSITION",
-        anchorPosition: { left, top },
-        transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
-        hidePaper: true,
-        disableClickAway: true
-      };
-    }
-
-    async function openPanel(mode, draft = {}) {
-      const [viewportWidth, viewportHeight] = await Promise.all([
-        OBR.viewport.getWidth(),
-        OBR.viewport.getHeight()
-      ]);
-      const workspace = Object.prototype.hasOwnProperty.call(WORKSPACE_TABS, mode);
-      const width = Math.min(mode === "bestiary" ? 520 : workspace ? 440 : 360, Math.max(1, viewportWidth - 32));
-      const preferredHeight = { settings: mobile ? 380 : 300, bestiary: 320, snake: 485 }[mode] ?? (workspace ? 420 : 260);
-      const initialHeight = mode === "bestiary"
-        ? bestiaryWindowHeight(viewportHeight, 0, preferredHeight)
-        : Math.min(preferredHeight, Math.max(1, viewportHeight - 32));
-      const top = mode === "bestiary"
-        ? Math.max(0, Math.floor((viewportHeight - bestiaryWindowHeight(viewportHeight, 0, viewportHeight)) / 2))
-        : (viewportHeight - initialHeight) / 2;
-      const height = mode === "bestiary"
-        ? bestiaryWindowHeight(viewportHeight, top, initialHeight) : initialHeight;
-      const instance = mode === "bestiary" && (draft.creature || draft.create) ? createId() : null;
-      await OBR.popover.open(panelWindowOptions(
-        mode, width, height, (viewportWidth - width) / 2, top,
-        mode === "bestiary" ? { ...draft, expandedHeight: height, ...(instance ? { instance } : {}) } : draft,
-        instance ? BESTIARY_WINDOW_PREFIX + instance : PANEL_IDS[mode]
-      ));
-    }
-
-    function initPanelDrag(mode, heading, readDraft, onError, id = PANEL_IDS[mode]) {
-      if (mobile) return;
-      const bestiary = mode === "bestiary";
-      const spellLibrary = mode === "spell-library";
-      const edgeResize = bestiary || spellLibrary;
-      bindWindowDrag(OBR, heading, {
-        async geometry() {
-          const [viewWidth, viewHeight] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
-          const width = window.innerWidth;
-          const height = window.innerHeight;
-          const anchorTop = Number(urlParams.get("top"));
-          const origin = urlParams.get("originY");
-          const minimumHeight = bestiary ? bestiaryWindowHeight(viewHeight, 0, 0) : spellLibrary ? 58 : height;
-          return {
-            left: Number(urlParams.get("left")),
-            top: anchorTop - (origin === "BOTTOM" ? height : origin === "CENTER" ? height / 2 : 0),
-            width, height, viewHeight, maxLeft: viewWidth - width,
-            maxTop: viewHeight - minimumHeight - (edgeResize ? 20 : 0),
-            visibleHeight: edgeResize ? (top) => Math.min(height, bestiaryWindowHeight(viewHeight, top, height)) : undefined
-          };
-        },
-        async commit({ left, top }, bounds, preview) {
-          const { left: previousLeft, top: previousTop, width, height, viewHeight } = bounds;
-          const draft = readDraft();
-          const libraryHeight = spellLibrary ? bestiaryWindowHeight(viewHeight, top, viewHeight) : undefined;
-          const nextHeight = spellLibrary && !draft.collapsed ? libraryHeight : bounds.visibleHeight?.(top) ?? height;
-          const nextDraft = bestiary
-            ? { ...draft, expandedHeight: bestiaryWindowHeight(viewHeight, top, draft.expandedHeight) }
-            : spellLibrary ? { ...draft, floatingHeight: libraryHeight } : draft;
-          await OBR.broadcast.sendMessage(SPELL_MOVE_CHANNEL, {
-            id,
-            next: attachDragPreview(panelWindowOptions(mode, width, nextHeight, left, top, nextDraft, id), preview),
-            previous: attachDragPreview(panelWindowOptions(mode, width, height, previousLeft, previousTop, draft, id), preview)
-          }, { destination: "LOCAL" });
-        },
-        onError(error) {
-          console.error(error);
-          onError();
-        }
-      });
-    }
-
-    // Interactive popovers can share this control without implementing resize or drag again.
-    function bindFloatingPanel(mode, heading, content, readDraft, id = PANEL_IDS[mode], sizing) {
-      const toggle = document.createElement("button");
-      toggle.type = "button";
-      toggle.textContent = "_";
-      const close = heading.lastElementChild;
-      const actions = document.createElement("span");
-      actions.className = "floating-window-actions";
-      close.before(actions);
-      actions.append(toggle, close);
-      let expanded = Number(urlParams.get("floatingHeight")) || window.innerHeight;
-      const spellLibrary = mode === "spell-library";
-      let sizingTask = Promise.resolve();
-      const fit = () => {
-        if ((!sizing && !spellLibrary) || mobile || toggle.disabled || content.hidden) return;
-        sizingTask = sizingTask.then(async () => {
-          if (toggle.disabled || content.hidden) return;
-          const viewportHeight = await OBR.viewport.getHeight();
-          if (toggle.disabled || content.hidden) return;
-          const available = Math.max(58, viewportHeight - (Number(urlParams.get("top")) || 0) - 20);
-          const height = spellLibrary ? bestiaryWindowHeight(viewportHeight, Number(urlParams.get("top")) || 0, viewportHeight) :
-            Math.min(available, Math.max(58, Math.ceil(sizing.measure())));
-          if (height === expanded) return;
-          await OBR.popover.setHeight(id, height);
-          expanded = height;
-        }).catch(console.error);
-      };
-      const render = (collapsed) => {
-        content.hidden = collapsed;
-        if (collapsed && spellLibrary) {
-          for (const popup of content.parentElement.querySelectorAll(":popover-open")) popup.hidePopover();
-        }
-        const label = collapsed ? "Rozbalit okno" : "Sbalit okno";
-        toggle.title = label;
-        toggle.setAttribute("aria-label", label);
-        toggle.setAttribute("aria-expanded", String(!collapsed));
-      };
-      render(urlParams.get("collapsed") === "1");
-      if (sizing && !mobile) {
-        const observer = new ResizeObserver(fit);
-        for (const element of sizing.observe) observer.observe(element);
-      }
-      if ((sizing || spellLibrary) && !mobile) {
-        window.addEventListener("resize", fit);
-        fit();
-      }
-      toggle.addEventListener("click", async () => {
-        toggle.disabled = true;
-        try {
-          await sizingTask;
-          if (!content.hidden) expanded = await OBR.popover.getHeight(id) ?? expanded;
-          await OBR.popover.setHeight(id, content.hidden ? expanded : Math.min(expanded, 58));
-          render(!content.hidden);
-        } catch (error) {
-          console.error(error);
-        } finally {
-          toggle.disabled = false;
-          fit();
-        }
-      });
-      initPanelDrag(mode, heading, () => ({
-        ...readDraft(), collapsed: Number(content.hidden), floatingHeight: expanded
-      }), () => OBR.notification.show("Okno se nepodařilo přesunout.").catch(console.error), id);
-    }
-
-    function initWorkspaceWindow() {
-      const shell = document.getElementById("workspace-float");
-      const panel = document.getElementById("popover-ui");
-      const heading = shell.querySelector("header");
-      const active = document.getElementById(`${floatingTab}-tab-panel`);
-      const header = panel.querySelector(".panel-header");
-      const input = document.getElementById("msg-input");
-      const history = document.getElementById("dice-history");
-      const library = document.getElementById("bestiary-library").closest("details");
-      const id = PANEL_IDS[mode];
-      document.getElementById("workspace-title").textContent = WORKSPACE_TABS[mode];
-      document.getElementById("workspace-close").addEventListener("click", () => OBR.popover.close(id).catch(console.error));
-      shell.hidden = false;
-      shell.append(panel);
-      if (floatingTab === "dice" && urlParams.get("historyClosed") === "1") {
-        document.getElementById("dice-history-toggle").click();
-      }
-      if (floatingTab === "bestiary" && urlParams.get("libraryClosed") === "1") library.open = false;
-      const draftKey = `screenchat.workspaceDraft.${id}`;
-      if (urlParams.get("resume") === "1" && floatingTab === "chat") {
-        try {
-          input.value = sessionStorage.getItem(draftKey) ?? "";
-          sessionStorage.removeItem(draftKey);
-          input.dispatchEvent(new Event("input"));
-        } catch (error) { console.error(error); }
-      }
-      bindFloatingPanel(mode, heading, panel, () => {
-        if (floatingTab === "dice") return { historyClosed: Number(history.hidden) };
-        if (floatingTab === "bestiary") return { libraryClosed: Number(!library.open) };
-        sessionStorage.setItem(draftKey, input.value);
-        return { resume: "1" };
-      }, id, floatingTab === "chat" ? undefined : {
-        observe: [active, heading],
-        measure: () => active.getBoundingClientRect().height + heading.offsetHeight + header.offsetHeight + 20
-      });
-    }
-
-    function sizeToPanelContent(section) {
-      const body = section.querySelector(".display-settings");
-      return { observe: [body], measure: () => body.offsetHeight + 20 };
-    }
-
-    async function initSnakeWindow() {
-      const { initSnake, submitSnakeScore, snakeLeaderboard } = await import("./snake.js");
-      const shell = document.getElementById("snake-ui");
-      const content = document.getElementById("snake-content");
-      const id = PANEL_IDS.snake;
-      const key = `screenchat.snakeDraft.${OBR.room.id}`;
-      const resume = urlParams.get("resume") === "1" ? readStorage(key, null, "sessionStorage") : null;
-      const snapshot = initSnake({
-        content, resume,
-        readLeaderboard: async () => snakeLeaderboard(await OBR.room.getMetadata()),
-        watchLeaderboard: (receive) => OBR.room.onMetadataChange((metadata) => receive(snakeLeaderboard(metadata))),
-        submit: (score) => submitSnakeScore(OBR, score, ({ name, score }) => publishMessage({
-          sender: "Snake", senderId: OBR.player.id, duration: 10000, color: "#ffdb57",
-          text: `Nejvyšší skóre ${score} nyní drží ${name}. Napiš /snake do chatu a poraž ho!`
-        }))
-      });
-      document.getElementById("snake-close").addEventListener("click", () => OBR.popover.close(id).catch(console.error));
-      bindFloatingPanel("snake", shell.querySelector("header"), content, () => {
-        sessionStorage.setItem(key, JSON.stringify(snapshot()));
-        return { resume: "1" };
-      });
-    }
-
-    function readStorage(key, fallback, storageName = "localStorage") {
-      try {
-        return JSON.parse(window[storageName].getItem(key)) ?? fallback;
-      } catch {
-        return fallback;
-      }
-    }
-
-    function moderationKey() {
-      return `com.custom.screenchat.moderation.${JSON.stringify([OBR.room.id, OBR.player.id])}`;
-    }
-
-    function canModerate(role) {
-      return role === "GM" || (!mobile && readStorage(moderationKey(), 0) > Date.now());
-    }
-
-    function watchTemporaryModeration(onChange) {
-      const key = moderationKey();
-      let expiryTimer;
-      const refresh = () => {
-        clearTimeout(expiryTimer);
-        onChange();
-        const remaining = readStorage(key, 0) - Date.now();
-        if (remaining > 0) expiryTimer = setTimeout(refresh, remaining);
-      };
-      window.addEventListener("storage", (event) => {
-        if (event.key === key || event.key === null) refresh();
-      });
-      refresh();
-      return refresh;
-    }
-
-    function normalizeLayout(value) {
-      const choices = {
-        size: ["small", "medium", "large"],
-        align: ["flex-start", "flex-end"],
-        position: ["top-left", "top-right", "center", "bottom-left", "bottom-right"],
-        rollPosition: ["top-left", "top-right", "center", "bottom-left", "bottom-right"]
-      };
-      const layout = Object.fromEntries(Object.entries(choices).map(([key, options]) => {
-        const selected = options.find((option) => String(option) === String(value?.[key]));
-        return [key, selected ?? DEFAULT_LAYOUT[key]];
-      }));
-      for (const [key, [min, max]] of Object.entries(DIMENSION_LIMITS)) {
-        const size = Number(value?.[key] ?? DEFAULT_LAYOUT[key]);
-        layout[key] = Number.isFinite(size)
-          ? Math.min(max, Math.max(min, Math.round(size)))
-          : DEFAULT_LAYOUT[key];
-      }
-      return layout;
-    }
-
-    async function initBackground() {
-      if (!mobile) listenForD20Effects(OBR);
-      watchForUpdate(() => {
-        OBR.notification.show("Screen Chat má novou verzi. Obnov stránku, ať se načte.", "INFO").catch(console.error);
-      });
-      OBR.broadcast.onMessage(TYPICO_CHANNEL, () => {
-        playTypico().catch((error) => {
-          console.error(error);
-          OBR.notification.show("Prohlížeč nepovolil přehrát zvuk Typico.").catch(console.error);
-        });
-      });
-      listenForDiceRolls(OBR);
-      listenForChess(OBR).catch(console.error);
-      initTokenMenus(OBR, (token) => openPanel("token-picker", { token })).catch(console.error);
-      const feed = createChatFeed(OBR, META_KEY, { serveSnapshots: true });
-      const clearMessages = async (isConnected) => {
-        await clearRoomMessages(isConnected);
-        feed.clear();
-      };
-      initMobileHost(OBR, publishMessage, chatMessages, clearMessages, feed).catch(console.error);
-      const movingWindows = new Set();
-      OBR.broadcast.onMessage(SPELL_MOVE_CHANNEL, async ({ data }) => {
-        if (!data || movingWindows.has(data.id)) return;
-        const { id, next, previous } = data;
-        const spellPage = new URL("spell.html", window.location.href);
-        const panelMode = Object.keys(PANEL_IDS).find((key) => PANEL_IDS[key] === id);
-        const panelPage = new URL(window.location.href);
-        if (panelMode) panelPage.search = new URLSearchParams({ mode: panelMode });
-        const gamePage = new URL(window.location.href);
-        gamePage.search = "?mode=game";
-        const valid = [next, previous].every((options) => {
-          if (panelMode) return options?.id === id && options.url?.startsWith(panelPage.href + "&");
-          if (typeof id === "string" && id.startsWith(BESTIARY_WINDOW_PREFIX)) {
-            const bestiaryPage = new URL(window.location.href);
-            bestiaryPage.search = "?mode=bestiary";
-            return options?.id === id && options.url?.startsWith(bestiaryPage.href + "&") &&
-              new URL(options.url).searchParams.get("instance") === id.slice(BESTIARY_WINDOW_PREFIX.length);
-          }
-          if (typeof id === "string" && id.startsWith(SPELL_LIBRARY_WINDOW_PREFIX)) {
-            const page = new URL(window.location.href);
-            page.search = "?mode=spell-library";
-            return options?.id === id && options.url?.startsWith(page.href + "&") &&
-              new URL(options.url).searchParams.get("instance") === id.slice(SPELL_LIBRARY_WINDOW_PREFIX.length);
-          }
-          if (typeof id === "string" && id.startsWith("com.custom.screenchat.chess.")) {
-            const chessPage = new URL(window.location.href);
-            chessPage.search = "?mode=chess";
-            return options?.id === id && options.url?.startsWith(chessPage.href + "&") &&
-              new URL(options.url).searchParams.get("id") === id.slice("com.custom.screenchat.chess.".length);
-          }
-          if (typeof id === "string" && id.startsWith(GAME_WINDOW_PREFIX)) {
-            return options?.id === id && options.url?.startsWith(gamePage.href + "&") &&
-              new URL(options.url).searchParams.get("game") === id.slice(GAME_WINDOW_PREFIX.length);
-          }
-          return options?.id?.startsWith("com.custom.screenchat.spell.") &&
-            options.url?.startsWith(spellPage.href + "?");
-        });
-        if (!valid || previous.id !== id) return;
-
-        movingWindows.add(id);
-        try {
-          await OBR.popover.close(id);
-          // Give Owlbear a separate render cycle to remove the previous iframe.
-          await new Promise((resolve) => setTimeout(resolve, 50));
-          try {
-            await OBR.popover.open(next);
-          } catch (error) {
-            await OBR.popover.open(previous);
-            throw error;
-          }
-        } catch (error) {
-          console.error(error);
-        } finally {
-          movingWindows.delete(id);
-        }
-      });
-
-      let layout = normalizeLayout(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT));
-      let openLayout;
-      let expiryTimer;
-      let updates = Promise.resolve();
-
-      const refresh = () => {
-        updates = updates.then(async () => {
-          clearTimeout(expiryTimer);
-          const messages = feed.messages();
-          if (!messages.length) {
-            if (openLayout) {
-              await OBR.popover.close(OVERLAY_ID);
-              openLayout = undefined;
-            }
-            return;
-          }
-
-          const lastExpiry = Math.max(...messages.map((message) => message.deliveredAt + message.duration));
-          if (messages.every((message) => message.duration > 0)) {
-            expiryTimer = setTimeout(refresh, Math.max(0, lastExpiry - Date.now()));
-          }
-
-          if (openLayout === layout) return;
-          if (openLayout) {
-            await OBR.popover.close(OVERLAY_ID);
-            openLayout = undefined;
-          }
-          const nextLayout = layout;
-          try {
-            await openOverlay(nextLayout);
-          } catch (error) {
-            await OBR.broadcast.sendMessage(OVERLAY_ERROR_CHANNEL, null, { destination: "LOCAL" });
-            throw error;
-          }
-          openLayout = nextLayout;
-        }).catch(console.error);
-      };
-
-      OBR.broadcast.onMessage(LAYOUT_CHANNEL, ({ data }) => {
-        layout = normalizeLayout(data);
-        refresh();
-      });
-
-      feed.subscribe(refresh);
-    }
-
-    async function openOverlay(layout) {
-      const [viewportWidth, viewportHeight] = await Promise.all([
-        OBR.viewport.getWidth(),
-        OBR.viewport.getHeight()
-      ]);
-      const gap = 16;
-      const width = Math.min(layout.width, Math.max(1, viewportWidth - 2 * gap));
-      const height = Math.min(layout.height, Math.max(1, viewportHeight - 2 * gap));
-      const [vertical, horizontal] = layout.position.split("-");
-      const left = horizontal === "left" ? gap : horizontal === "right"
-        ? viewportWidth - width - gap : (viewportWidth - width) / 2;
-      const top = vertical === "top" ? gap : vertical === "bottom"
-        ? viewportHeight - gap : viewportHeight / 2;
-      const originY = vertical === "bottom" ? "BOTTOM" : vertical === "top" ? "TOP" : "CENTER";
-      const url = new URL(window.location.href);
-      url.search = new URLSearchParams({ mode: "overlay", size: layout.size, align: layout.align, maxHeight: height });
-
-      await OBR.popover.open({
-        id: OVERLAY_ID,
-        url: url.href,
-        width,
-        height: Math.min(height, 80),
-        anchorReference: "POSITION",
-        anchorPosition: { left, top },
-        transformOrigin: { horizontal: "LEFT", vertical: originY },
-        hidePaper: true,
-        disableClickAway: true
-      });
-    }
-
-    let spellWindowOffset = 0;
-
-    async function openSpellLookup(query) {
-      const [viewportWidth, viewportHeight] = await Promise.all([
-        OBR.viewport.getWidth(),
-        OBR.viewport.getHeight()
-      ]);
-      const width = Math.min(480, Math.max(1, viewportWidth - 32));
-      const height = Math.min(500, Math.max(1, viewportHeight - 32));
-      const offset = spellWindowOffset * 24;
-      const left = Math.min((viewportWidth - width) / 2 + offset, (viewportWidth - width) - 16);
-      const top = Math.min((viewportHeight - height) / 2 + offset, (viewportHeight - height) - 16);
-      const id = `com.custom.screenchat.spell.${createId()}`;
-      const url = new URL("spell.html", window.location.href);
-      url.search = new URLSearchParams({ q: query, id, left, top, height });
-      await OBR.popover.open({
-        id,
-        url: url.href,
-        width,
-        height,
-        anchorReference: "POSITION",
-        anchorPosition: { left, top },
-        transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
-        hidePaper: true,
-        disableClickAway: true
-      });
-      spellWindowOffset = (spellWindowOffset + 1) % 5;
-    }
-
-    async function openGame(key) {
-      const [viewportWidth, viewportHeight] = await Promise.all([
-        OBR.viewport.getWidth(),
-        OBR.viewport.getHeight()
-      ]);
-      const game = GAMES[key];
-      const width = Math.min(game.width, Math.max(1, viewportWidth - 32));
-      const height = Math.min(mobile ? GAME_BAR_HEIGHT : game.height, Math.max(1, viewportHeight - 32));
-      await OBR.popover.open(gameWindowOptions(key, width, height,
-        (viewportWidth - width) / 2, (viewportHeight - height) / 2, false));
-    }
-
-    function gameWindowOptions(key, width, expandedHeight, left, top, collapsed) {
-      const url = new URL(window.location.href);
-      url.search = new URLSearchParams({
-        mode: "game", game: key, width, height: expandedHeight, left, top, collapsed: Number(collapsed)
-      });
-      return {
-        id: GAME_WINDOW_PREFIX + key,
-        url: url.href,
-        width,
-        height: collapsed ? Math.min(GAME_BAR_HEIGHT, expandedHeight) : expandedHeight,
-        anchorReference: "POSITION",
-        anchorPosition: { left, top },
-        transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
-        hidePaper: true,
-        disableClickAway: true
-      };
-    }
-
-    function initGameWindow(key) {
-      const id = GAME_WINDOW_PREFIX + key;
-      const toggle = document.getElementById("game-toggle");
-      let busy = false;
-      document.getElementById("game-close-btn").addEventListener("click", () => {
-        if (!busy) OBR.popover.close(id).catch(console.error);
-      });
-      if (mobile) {
-        toggle.hidden = true;
-        return;
-      }
-      const frame = document.getElementById("game-frame");
-      const header = document.querySelector("#game-ui header");
-      const width = Number(urlParams.get("width")) || window.innerWidth;
-      const height = Number(urlParams.get("height")) || window.innerHeight;
-      const originalLeft = Number(urlParams.get("left"));
-      const originalTop = Number(urlParams.get("top"));
-      const renderCollapsed = (collapsed) => {
-        frame.hidden = collapsed;
-        const label = collapsed ? "Rozbalit hru" : "Sbalit hru";
-        toggle.title = label;
-        toggle.setAttribute("aria-label", label);
-        toggle.setAttribute("aria-expanded", String(!collapsed));
-      };
-      renderCollapsed(frame.hidden);
-      toggle.addEventListener("click", async () => {
-        if (busy) return;
-        busy = true;
-        try {
-          const collapsed = !frame.hidden;
-          await OBR.popover.setHeight(id, collapsed ? Math.min(GAME_BAR_HEIGHT, height) : height);
-          renderCollapsed(collapsed);
-        } catch (error) {
-          console.error(error);
-        } finally {
-          busy = false;
-        }
-      });
-      bindWindowDrag(OBR, header, {
-        blocked: () => busy,
-        async geometry() {
-          const [viewWidth, viewHeight] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
-          return { left: originalLeft, top: originalTop, width, height: window.innerHeight,
-            maxLeft: viewWidth - width, maxTop: viewHeight - height };
-        },
-        async commit({ left, top }, bounds, preview) {
-          busy = true;
-          try {
-            await OBR.broadcast.sendMessage(SPELL_MOVE_CHANNEL, {
-              id,
-              next: attachDragPreview(gameWindowOptions(key, width, height, left, top, frame.hidden), preview),
-              previous: attachDragPreview(gameWindowOptions(key, width, height, originalLeft, originalTop, frame.hidden), preview)
-            }, { destination: "LOCAL" });
-          } finally {
-            busy = false;
-          }
-        }
-      });
-    }
-
-    function initMobileInviteWindow() {
-      const close = document.getElementById("close-mobile-invites");
-      const address = document.getElementById("mobile-address");
-      const status = document.getElementById("mobile-status");
-      close.addEventListener("click", () => OBR.popover.close(MOBILE_INVITES_ID).catch(console.error));
-      initMobileControls(OBR, readStorage, urlParams.get("relayAddress")).catch(console.error);
-      bindFloatingPanel("mobile-invites", close.parentElement, document.getElementById("mobile-host-content"), () => {
-        const relayAddress = address.value.trim();
-        return relayOrigin(relayAddress) ? { relayAddress } : {};
-      }, MOBILE_INVITES_ID, sizeToPanelContent(document.getElementById("mobile-host")));
-    }
-
-    function initSettings() {
-      if (mobile) document.querySelector(".settings-heading h1").textContent = "Vzhled chatu a záloha";
-      const status = document.getElementById("settings-status");
-      const showStatus = (message) => {
-        status.textContent = message;
-        status.hidden = !message;
-      };
-      document.getElementById("close-settings-btn").addEventListener("click", () => {
-        OBR.popover.close(SETTINGS_ID).catch(console.error);
-      });
-      const settings = Object.fromEntries(Object.keys(DEFAULT_LAYOUT)
-        .map((key) => [key, document.getElementById(
-          `${key}-${Object.prototype.hasOwnProperty.call(DIMENSION_LIMITS, key) ? "range" : "select"}`
-        )]));
-
-      let savedLayout = normalizeLayout(readStorage(LAYOUT_KEY, DEFAULT_LAYOUT));
-      const initialLayout = normalizeLayout({
-        ...savedLayout,
-        ...Object.fromEntries(urlParams)
-      });
-      for (const [key, select] of Object.entries(settings)) {
-        select.value = String(initialLayout[key]);
-      }
-      for (const key of Object.keys(DIMENSION_LIMITS)) {
-        const output = document.getElementById(`${key}-value`);
-        const updateValue = () => { output.value = `${settings[key].value} px`; };
-        updateValue();
-        settings[key].addEventListener("input", updateValue);
-      }
-      const readSettings = () => Object.fromEntries(Object.entries(settings)
-        .map(([key, select]) => [key, select.value]));
-      const saveButton = document.getElementById("apply-layout-btn");
-      const updateSaveButton = () => {
-        const layout = normalizeLayout(readSettings());
-        const dirty = Object.keys(DEFAULT_LAYOUT).some((key) => layout[key] !== savedLayout[key]);
-        const label = dirty ? "Uložit neuložené změny vzhledu" : "Uložit vzhled";
-        saveButton.dataset.dirty = String(dirty);
-        saveButton.title = label;
-        saveButton.setAttribute("aria-label", label);
-      };
-      for (const control of Object.values(settings)) {
-        control.addEventListener("input", updateSaveButton);
-        control.addEventListener("change", updateSaveButton);
-      }
-      updateSaveButton();
-      bindFloatingPanel("settings", document.querySelector("#settings-ui .settings-heading"),
-        document.getElementById("settings-content"), readSettings, SETTINGS_ID,
-        sizeToPanelContent(document.getElementById("settings-ui")));
-      saveButton.addEventListener("click", async () => {
-        const layout = normalizeLayout(readSettings());
-        try {
-          localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
-          await OBR.broadcast.sendMessage(LAYOUT_CHANNEL, layout, { destination: "LOCAL" });
-          savedLayout = layout;
-          updateSaveButton();
-          showStatus("Vzhled uložen.");
-        } catch (error) {
-          console.error(error);
-          showStatus("Vzhled se nepodařilo použít.");
-        }
-      });
-
-      const presetKey = dicePresetKey(OBR.player.id);
-      const composerKey = composerSettingsKey();
-      const fileInput = document.getElementById("import-settings-file");
-      document.getElementById("export-settings-btn").addEventListener("click", () => {
-        const backup = {
-          format: BACKUP_FORMAT,
-          version: BACKUP_VERSION,
-          layout: normalizeLayout(readSettings()),
-          composer: normalizeComposer(readStorage(composerKey, {})),
-          presets: readStorage(presetKey, [])
-        };
-        const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "owlbear-chat-nastaveni.json";
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      });
-      document.getElementById("import-settings-btn").addEventListener("click", () => fileInput.click());
-      fileInput.addEventListener("change", async () => {
-        const file = fileInput.files[0];
-        fileInput.value = "";
-        if (!file) return;
-        try {
-          const backup = JSON.parse(await file.text());
-          if (backup?.format !== BACKUP_FORMAT || backup.version !== BACKUP_VERSION ||
-            !backup.layout || !backup.composer || !Array.isArray(backup.presets) ||
-            !backup.presets.every((preset) => typeof preset?.id === "string" &&
-              typeof preset.name === "string" && typeof preset.formula === "string" &&
-              (preset.type === "roll" || preset.type === "attack"))) {
-            throw new Error("Neplatný formát zálohy.");
-          }
-          const layout = normalizeLayout(backup.layout);
-          const entries = [
-            [LAYOUT_KEY, layout],
-            [composerKey, normalizeComposer(backup.composer)],
-            [presetKey, backup.presets]
-          ];
-          const previous = entries.map(([key]) => [key, localStorage.getItem(key)]);
-          try {
-            for (const [key, value] of entries) localStorage.setItem(key, JSON.stringify(value));
-          } catch (error) {
-            for (const [key, value] of previous) {
-              if (value === null) localStorage.removeItem(key);
-              else localStorage.setItem(key, value);
-            }
-            throw error;
-          }
-          savedLayout = layout;
-          for (const [key, control] of Object.entries(settings)) {
-            control.value = String(layout[key]);
-            control.dispatchEvent(new Event("input"));
-          }
-          showStatus("Nastavení a presety obnoveny.");
-          try {
-            await OBR.broadcast.sendMessage(LAYOUT_CHANNEL, layout, { destination: "LOCAL" });
-          } catch (error) {
-            console.error(error);
-            showStatus("Záloha je uložená. Vzhled se použije po znovunačtení místnosti.");
-          }
-        } catch (error) {
-          console.error(error);
-          showStatus("Zálohu se nepodařilo načíst. Vyber soubor JSON exportovaný z chatu.");
-        }
-      });
-    }
-
-    function composerSettingsKey() {
-      return `com.custom.screenchat.composerSettings.${OBR.player.id}`;
-    }
-
-    function normalizeComposer(value) {
-      const duration = Number(value?.duration ?? 10000);
-      return {
-        duration: MESSAGE_DURATIONS.includes(duration) ? duration : 10000,
-        color: /^#[0-9a-f]{6}$/i.test(value?.color) ? value.color : null
-      };
-    }
-
-    function initPopoverController(sendToRoom) {
-      const input = document.getElementById("msg-input");
-      if (mobile) {
-        input.maxLength = MOBILE_TEXT_LIMIT;
-        input.enterKeyHint = "enter";
-        input.title = "Zprávu odešleš tlačítkem vedle pole.";
-      }
-      const color = document.getElementById("color-input");
-      const duration = document.getElementById("duration-select");
-      const historyList = document.getElementById("chat-history");
-      const sendButton = document.getElementById("send-btn");
-      const status = document.getElementById("status");
-      const playerId = OBR.player.id;
-      const sendLimitKey = `com.custom.screenchat.sendLimits.${playerId}`;
-      const composerKey = composerSettingsKey();
-      let composerSettings = normalizeComposer(readStorage(composerKey, {}));
-      const updatePlayerColor = (playerColor) => {
-        if (/^#[0-9a-f]{6}$/i.test(playerColor)) {
-          color.value = composerSettings.color ?? playerColor;
-        }
-      };
-      OBR.player.onChange((player) => updatePlayerColor(player.color));
-
-      const historyKey = `screenchat.sessionHistory.${JSON.stringify([OBR.room.id, playerId])}`;
-      const readHistory = () => {
-        const saved = readStorage(historyKey, [], "sessionStorage");
-        return Array.isArray(saved) ? saved.filter((item) =>
-          typeof item?.id === "string" && typeof item.text === "string") : [];
-      };
-      const history = mobile ? [] : readHistory();
-      const seenIds = new Set(history.map(({ id }) => id));
-      const saveHistory = () => {
-        if (mobile) return;
-        try { sessionStorage.setItem(historyKey, JSON.stringify(history)); } catch (error) { console.error(error); }
-      };
-      let sending = false;
-      let sendLimits = { timestamps: [], historyStreak: 0 };
-      let replyTo;
-      const replyDraft = document.getElementById("reply-draft");
-      const replyLabel = document.getElementById("reply-label");
-      const questionButton = document.getElementById("question-btn");
-      const resizeInput = () => {
-        input.style.height = "auto";
-        input.style.height = `${input.scrollHeight + 2}px`;
-      };
-      const clearInput = () => {
-        input.value = "";
-        resizeInput();
-      };
-      const tabs = [...document.querySelectorAll("#panel-tabs [role='tab']")];
-      const clearHistoryButton = document.getElementById("clear-history-btn");
-      const selectTab = (next) => {
-        for (const tab of tabs) {
-          const selected = tab === next;
-          tab.setAttribute("aria-selected", String(selected));
-          tab.tabIndex = selected ? 0 : -1;
-          document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
-        }
-        clearHistoryButton.hidden = next.id !== "chat-tab";
-        if (next.id === "chat-tab") resizeInput();
-      };
-      tabs.forEach((tab, index) => {
-        tab.addEventListener("click", () => selectTab(tab));
-        if (!mobile) tab.addEventListener("contextmenu", (event) => {
-          event.preventDefault();
-          openPanel(`tab-${tab.id.replace(/-tab$/, "")}`).catch((error) => {
-            console.error(error);
-            showStatus("Plovoucí kartu se nepodařilo otevřít.");
-          });
-        });
-        tab.addEventListener("keydown", (event) => {
-          const next = {
-            ArrowLeft: tabs[(index - 1 + tabs.length) % tabs.length],
-            ArrowRight: tabs[(index + 1) % tabs.length],
-            Home: tabs[0],
-            End: tabs.slice(-1)[0]
-          }[event.key];
-          if (!next) return;
-          event.preventDefault();
-          selectTab(next);
-          next.focus();
-        });
-      });
-      const setReply = (reply) => {
-        replyTo = reply;
-        replyDraft.hidden = !reply;
-        replyLabel.textContent = reply ? createReplyPreview(reply).textContent : "";
-      };
-      document.getElementById("cancel-reply").addEventListener("click", () => {
-        setReply(undefined);
-        input.focus();
-      });
-      input.addEventListener("input", resizeInput);
-      for (const event of ["dragenter", "dragover", "drop"]) {
-        input.addEventListener(event, (drag) => {
-          drag.preventDefault();
-          if (drag.dataTransfer) drag.dataTransfer.dropEffect = "none";
-        });
-      }
-      window.addEventListener("resize", resizeInput);
-      questionButton.addEventListener("click", () => {
-        questionButton.setAttribute("aria-pressed", String(questionButton.getAttribute("aria-pressed") !== "true"));
-      });
-      const renderDuration = () => {
-        document.getElementById("duration-value").textContent = Number(duration.value) === 0
-          ? "Trvale" : `${Number(duration.value) / 1000} s`;
-      };
-      const saveComposer = () => {
-        try {
-          localStorage.setItem(composerKey, JSON.stringify(composerSettings));
-        } catch (error) {
-          console.error(error);
-        }
-      };
-      const applyComposer = () => {
-        duration.value = String(composerSettings.duration);
-        renderDuration();
-        if (composerSettings.color) color.value = composerSettings.color;
-        else OBR.player.getColor().then(updatePlayerColor).catch(console.error);
-      };
-      applyComposer();
-      duration.addEventListener("change", () => {
-        composerSettings.duration = Number(duration.value);
-        renderDuration();
-        saveComposer();
-      });
-      color.addEventListener("input", () => {
-        composerSettings.color = color.value;
-        saveComposer();
-      });
-      window.addEventListener("storage", (event) => {
-        if (event.key !== composerKey && event.key !== null) return;
-        composerSettings = normalizeComposer(readStorage(composerKey, {}));
-        applyComposer();
-      });
-
-      const showStatus = (message) => {
-        status.textContent = message;
-        status.hidden = !message;
-      };
-      const hideAllButton = document.getElementById("hide-all-btn");
-      const mobileInvitesButton = document.getElementById("mobile-invites-btn");
-      let role;
-      const refreshModeration = watchTemporaryModeration(() => {
-        hideAllButton.hidden = !canModerate(role);
-      });
-      const setRole = (currentRole) => {
-        role = currentRole;
-        mobileInvitesButton.hidden = mobile || role !== "GM";
-        refreshModeration();
-      };
-      OBR.player.getRole().then(setRole).catch(console.error);
-      OBR.player.onChange((player) => setRole(player.role));
-      hideAllButton.addEventListener("click", async () => {
-        try {
-          if (!canModerate(await OBR.player.getRole())) return;
-          if (mobile) await OBR.room.setMetadata({ [META_KEY]: [] });
-          else {
-            await clearRoomMessages();
-            feed.clear();
-          }
-          showStatus("");
-        } catch (error) {
-          console.error(error);
-          showStatus("Zprávy se nepodařilo skrýt.");
-        }
-      });
-      document.getElementById("settings-btn").addEventListener("click", () => {
-        openPanel("settings").catch((error) => {
-          console.error(error);
-          showStatus("Nastavení se nepodařilo otevřít.");
-        });
-      });
-      mobileInvitesButton.addEventListener("click", () => {
-        openPanel("mobile-invites").catch((error) => {
-          console.error(error);
-          showStatus("Okno mobilního chatu se nepodařilo otevřít.");
-        });
-      });
-
-      const historyAction = (icon, label, action) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "icon-button";
-        button.title = label;
-        button.setAttribute("aria-label", label);
-        const image = document.createElement("img");
-        image.src = `icons/${icon}.svg`;
-        image.alt = "";
-        button.append(image);
-        button.addEventListener("click", action);
-        return button;
-      };
-
-      OBR.broadcast.onMessage(OVERLAY_ERROR_CHANNEL, () => {
-        showStatus("Příchozí okno se nepodařilo otevřít.");
-      });
-
-      const buildHistoryRow = (item) => {
-        const row = document.createElement("article");
-        row.className = "msg-item";
-        row.classList.toggle("question", item.question === true);
-        row.style.textAlign = "left";
-        row.style.setProperty("--msg-color", item.color);
-
-        const meta = document.createElement("span");
-        meta.className = "msg-meta";
-        const sender = document.createElement("span");
-        sender.className = "msg-sender";
-        sender.textContent = item.sender;
-        const time = new Date(item.deliveredAt).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit"
-        });
-        const durationLabel = item.duration === 0 ? "trvale" : `${Math.round(item.duration / 1000)} s`;
-        const details = document.createElement("span");
-        details.append(sender, ` · ${time} · ${durationLabel}`);
-        if (item.question) details.append(" · Otázka");
-        const actions = document.createElement("span");
-        actions.className = "message-actions";
-        actions.append(
-          historyAction("reply", "Odpovědět", () => {
-            const characters = Array.from(item.text);
-            const excerpt = characters.slice(0, 100).join("") + (characters.length > 100 ? "…" : "");
-            setReply({ id: item.id, sender: item.sender, excerpt });
-            input.focus();
-          }),
-          historyAction("repeat", "Odeslat znovu", () => sendMessage(item))
-        );
-        meta.append(details, actions);
-        const body = document.createElement("span");
-        body.className = "msg-body";
-        body.textContent = item.text;
-
-        row.append(meta);
-        if (item.replyTo) row.append(createReplyPreview(item.replyTo));
-        row.append(body);
-        return row;
-      };
-
-      const historyRows = new Map();
-      const renderHistory = () => {
-        const previousScroll = historyList.scrollTop;
-        const atBottom = historyList.scrollHeight - previousScroll - historyList.clientHeight < 60;
-        if (!syncChildren(historyList, historyRows, history, buildHistoryRow)) return;
-        historyList.scrollTop = !mobile || atBottom ? historyList.scrollHeight : previousScroll;
-      };
-
-      const rememberMessages = (messages) => {
-        let changed = false;
-        for (const item of messages) {
-          if (seenIds.has(item.id)) continue;
-          seenIds.add(item.id);
-          history.push(item);
-          changed = true;
-        }
-        if (changed) {
-          saveHistory();
-          renderHistory();
-        }
-      };
-
-      const sendMessage = async (draft, fromInput = false) => {
-        const messageText = draft.text.trim();
-        if (sending || !messageText) return;
-        if (fromInput && messageText.toLowerCase() === "/typico") {
-          if (mobile) {
-            clearInput();
-            return showStatus("Mobilní verze je bez zvuku.");
-          }
-          sending = true;
-          sendButton.disabled = true;
-          try {
-            const playback = playTypico();
-            const broadcast = OBR.broadcast.sendMessage(TYPICO_CHANNEL, null, { destination: "REMOTE" });
-            await Promise.all([playback, broadcast]);
-            if (input.value === draft.text) clearInput();
-            showStatus("");
-          } catch (error) {
-            console.error(error);
-            showStatus("Zvuk Typico se nepodařilo přehrát.");
-          } finally {
-            sending = false;
-            sendButton.disabled = false;
-          }
-          return;
-        }
-        const spellCommand = fromInput && /^\/s(?:\s+(.*))?$/is.exec(messageText);
-        const snakeCommand = fromInput && !mobile && /^\/snake$/i.test(messageText);
-        const chessCommand = fromInput && /^\/chess(?:\s+(.*))?$/i.exec(messageText);
-        if (chessCommand) {
-          const name = (chessCommand[1] ?? "").trim().replace(/^"([^"]*)"$/, "$1").trim();
-          if (!name) return showStatus('Zadej /chess "jméno hráče".');
-          if (mobile) return showStatus("Výzvy k šachům jsou dostupné v místnosti Owlbearu.");
-          sending = true;
-          sendButton.disabled = true;
-          try {
-            await challengeChess(OBR, name);
-            if (input.value === draft.text) clearInput();
-            showStatus(`Výzva odeslána hráči ${name}.`);
-          } catch (error) {
-            showStatus(error.message || "Výzvu se nepodařilo odeslat.");
-          } finally {
-            sending = false;
-            sendButton.disabled = false;
-          }
-          return;
-        }
-        const gameCommand = fromInput && /^\/(doom|mario|flappy|pacman)$/i.exec(messageText);
-        if (spellCommand || gameCommand || snakeCommand) {
-          const query = (spellCommand?.[1] ?? "").trim().replace(/^"([^"]*)"$/, "$1").trim();
-          if (spellCommand && !query) {
-            showStatus("Napiš název kouzla, například /s firebolt.");
-            return;
-          }
-          sending = true;
-          sendButton.disabled = true;
-          showStatus("");
-          try {
-            if (snakeCommand) await openPanel("snake");
-            else if (gameCommand) await openGame(gameCommand[1].toLowerCase());
-            else await openSpellLookup(query);
-            if (input.value === draft.text) clearInput();
-          } catch (error) {
-            console.error(error);
-            showStatus(gameCommand || snakeCommand ? "Okno hry se nepodařilo otevřít."
-              : "Okno pro vyhledání kouzla se nepodařilo otevřít.");
-          } finally {
-            sending = false;
-            sendButton.disabled = false;
-          }
-          return;
-        }
-        if (fromInput && messageText === "/godmode") {
-          if (mobile) {
-            showStatus("K moderování na mobilu se připoj soukromým odkazem pro GM.");
-            return;
-          }
-          try {
-            localStorage.setItem(moderationKey(), JSON.stringify(Date.now() + MODERATION_DURATION_MS));
-            clearInput();
-            showStatus("Moderování chatu je zapnuté na 5 minut.");
-          } catch (error) {
-            console.error(error);
-            showStatus("Dočasné moderování se nepodařilo zapnout.");
-          }
-          return;
-        }
-
-        sending = true;
-        sendButton.disabled = true;
-        questionButton.disabled = true;
-        showStatus("");
-        try {
-          const sender = await OBR.player.getName();
-          const question = questionButton.getAttribute("aria-pressed") === "true";
-          const dispatch = async () => {
-            const now = Date.now();
-            const storedLimits = readStorage(sendLimitKey, sendLimits);
-            const limits = {
-              timestamps: Array.isArray(storedLimits?.timestamps)
-                ? storedLimits.timestamps.filter(Number.isFinite) : sendLimits.timestamps,
-              historyStreak: Number.isInteger(storedLimits?.historyStreak)
-                ? Math.max(0, storedLimits.historyStreak) : sendLimits.historyStreak,
-              lastSentAt: Number.isFinite(storedLimits?.lastSentAt) ? storedLimits.lastSentAt : sendLimits.lastSentAt,
-              textLimitUntil: Number.isFinite(storedLimits?.textLimitUntil) ? storedLimits.textLimitUntil : sendLimits.textLimitUntil
-            };
-            const timestamps = limits.timestamps.filter((time) => time > now - SEND_WINDOW_MS);
-            if (!fromInput && limits.historyStreak >= MAX_HISTORY_SENDS) {
-              showStatus("Z historie lze odeslat nejvýše 3 zprávy po sobě. Napiš a odešli novou zprávu.");
-              return;
-            }
-            if (timestamps.length >= MAX_SENDS) {
-              const seconds = Math.max(1, Math.ceil((Math.min(...timestamps) + SEND_WINDOW_MS - now) / 1000));
-              showStatus(`Limit je 4 zprávy za 10 s. Zkus to znovu za ${seconds} s.`);
-              return;
-            }
-            const lastSentAt = limits.lastSentAt ?? Math.max(0, ...limits.timestamps);
-            const restrictionActive = (limits.textLimitUntil ?? 0) > now;
-            const rapidSend = lastSentAt > 0 && now - lastSentAt < RAPID_SEND_MS;
-            if ((restrictionActive || rapidSend) && Array.from(messageText).length > RAPID_TEXT_LIMIT) {
-              showStatus("Při rychlém odesílání lze poslat nejvýše 200 znaků.");
-              return;
-            }
-
-            const message = {
-              sender,
-              senderId: playerId,
-              text: messageText,
-              color: color.value,
-              duration: question ? 0 : draft.question ? Number(duration.value) : draft.duration
-            };
-            if (question) message.question = true;
-            if (draft.replyTo) message.replyTo = draft.replyTo;
-            const item = await sendToRoom(message);
-
-            sendLimits = {
-              timestamps: [...timestamps, item.deliveredAt],
-              historyStreak: fromInput ? 0 : limits.historyStreak + 1,
-              lastSentAt: item.deliveredAt,
-              textLimitUntil: restrictionActive ? limits.textLimitUntil
-                : rapidSend ? item.deliveredAt + TEXT_LIMIT_MS : 0
-            };
-            try {
-              localStorage.setItem(sendLimitKey, JSON.stringify(sendLimits));
-            } catch {
-              // Keep the limits in memory when the browser blocks storage.
-            }
-            if (question) questionButton.setAttribute("aria-pressed", "false");
-            if (fromInput && replyTo === draft.replyTo) setReply(undefined);
-            if (fromInput && input.value === draft.text) clearInput();
-            rememberMessages([item]);
-          };
-          await withBrowserLock(sendLimitKey, dispatch);
-        } catch (error) {
-          console.error(error);
-          showStatus("Zprávu se nepodařilo odeslat.");
-        } finally {
-          sending = false;
-          sendButton.disabled = false;
-          questionButton.disabled = false;
-        }
-      };
-
-      const sendDraft = () => sendMessage({
-        text: input.value,
-        duration: Number(duration.value),
-        replyTo
-      }, true);
-
-      sendButton.addEventListener("click", () => {
-        sendDraft();
-        input.focus();
-      });
-      input.addEventListener("keydown", (event) => {
-        if (mobile || event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
-        event.preventDefault();
-        if (!event.repeat) sendDraft();
-      });
-
-      clearHistoryButton.addEventListener("click", () => {
-        history.length = 0;
-        saveHistory();
-        renderHistory();
-      });
-
-      if (!mobile) {
-        window.addEventListener("storage", (event) => {
-          if (event.key !== historyKey) return;
-          try { if (event.storageArea !== window.sessionStorage) return; } catch { return; }
-          const shared = readHistory();
-          history.length = 0;
-          for (const item of shared) {
-            history.push(item);
-            seenIds.add(item.id);
-          }
-          renderHistory();
-        });
-        renderHistory();
-      }
-      const feed = createChatFeed(OBR, META_KEY, { useBroadcast: !mobile });
-      feed.subscribe(rememberMessages);
-      return selectTab;
-    }
-
-    function playTypico() {
-      const audio = new Audio();
-      const fileName = audio.canPlayType("audio/quicktime") ? "typico.mov" : "typico.mp3";
-      audio.src = new URL(`sounds/${fileName}`, location.href).href;
-      audio.volume = 0.3;
-      return audio.play();
-    }
+    if (OBR) OBR.onReady(run);
+    else run();
   </script>
 </body>
 </html>
