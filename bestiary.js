@@ -1893,7 +1893,9 @@ export function initBestiaryWindow(OBR, params, { mobile, id, bindDrag, detached
         console.error(error);
         report("Hod proběhl, ale historii se nepodařilo uložit.");
       }
-      await announce([result], false, d20Faces);
+      // Creature names from the GM's statblocks stay with the GM.
+      const sharedLabel = await OBR.player.getRole() === "GM" ? "" : name;
+      await announce([result], false, d20Faces, sharedLabel);
     } catch (error) {
       report(error.message || "Hod se nepodařilo provést.");
     }

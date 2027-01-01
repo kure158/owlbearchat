@@ -21,7 +21,8 @@ nejdříve 11 minut po zveřejnění, protože do té doby si prohlížeč můž
 Mobilní prohlížeč zobrazí samostatné záložky **Chat**, **Kostky** a **Bestiář**. Chat podporuje
 odpovědi, opakování zpráv, barvu, dobu zobrazení a trvale připnuté otázky.
 Záložka **Kostky** obsahuje bonusy, výhodu a nevýhodu, iniciativu, presety hodů
-a útoků a místní historii. Zprávy a výsledky hodů se sdílejí s místností
+a útoků a místní historii. GM v ní může políčkem **Vše** zobrazit i hody
+ostatních hráčů, které padly, když měl místnost otevřenou. Zprávy a výsledky hodů se sdílejí s místností
 Owlbear Rodeo. Mobilní verze je bez zvuku. Přirozená 1 a 20 se zobrazují jako
 animace. Externí hry se na mobilu otevírají odkazem v samostatné záložce.
 Odesílatel z telefonu je označený příponou `(mobil)`.
