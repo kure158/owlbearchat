@@ -16,6 +16,13 @@ Otevřená místnost nové vydání pozná a požádá o obnovení stránky. Upo
 nejdříve 11 minut po zveřejnění, protože do té doby si prohlížeč může pamatovat starý
 `manifest.json`.
 
+## Iniciativa do GM's Grimoire
+
+Když GM na mapě označí tokeny, které jsou v rozšíření GM's Grimoire, a hodí iniciativu,
+každý token dostane vlastní hod d20 s bonusem nastaveným v Grimoáru. Výsledky se zapíšou
+do Grimoáru najednou. Pole **Bonus** a **Počet** se v tom případě nepoužijí. Bez označených
+tokenů z Grimoáru funguje hod jako obvykle. Z mobilního chatu zápis nefunguje.
+
 ## Mobilní chat
 
 Mobilní prohlížeč zobrazí samostatné záložky **Chat**, **Kostky** a **Bestiář**. Chat podporuje

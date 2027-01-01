@@ -8,6 +8,8 @@ const MAX_DICE = 100;
 const MAX_BATCH = 50;
 const TOAST_READY_CHANNEL = "com.custom.screenchat.diceToastReady";
 const TOAST_ID = "com.custom.screenchat.diceToast";
+// Token data of the GM's Grimoire extension (HP tracker).
+export const GMG_DATA = "com.bitperfect-software.hp-tracker/data";
 const UINT32_RANGE = 2 ** 32;
 const TOAST_DURATION_MS = 2000;
 const ROLL_ANIMATION_MS = 500;
@@ -203,6 +205,32 @@ export function recordDiceHistory(playerId, rows) {
   localStorage.setItem(key, JSON.stringify(history));
 }
 
+// The selected tokens that the Grimoire tracks, each with its own initiative bonus.
+async function selectedGrimoireTokens(OBR) {
+  const selection = await OBR.player.getSelection();
+  if (!selection?.length) return { tokens: [], skipped: 0 };
+  const items = await OBR.scene.items.getItems(selection);
+  const tokens = items.filter((item) => item.metadata?.[GMG_DATA]?.hpTrackerActive).map((item) => {
+    const bonus = Number(item.metadata[GMG_DATA].stats?.initiativeBonus);
+    return {
+      id: item.id,
+      name: (item.text?.plainText?.trim() || item.name?.trim() || "Token").slice(0, 60),
+      bonus: Number.isFinite(bonus) ? bonus : 0
+    };
+  });
+  return { tokens, skipped: selection.length - tokens.length };
+}
+
+async function writeGrimoireInitiative(OBR, tokens, results) {
+  const totals = new Map(tokens.map(({ id }, index) => [id, results[index].total]));
+  await OBR.scene.items.updateItems([...totals.keys()], (items) => {
+    for (const item of items) {
+      const data = item.metadata[GMG_DATA];
+      if (data) data.initiative = totals.get(item.id);
+    }
+  });
+}
+
 async function recordOthersRoll(OBR, { id, sender, senderId, initiative, totals, rows }) {
   if (senderId === OBR.player.id || await OBR.player.getRole() !== "GM") return;
   const key = othersHistoryKey(OBR);
@@ -333,7 +361,7 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
     }
   });
 
-  const execute = async (label, roll, initiative = false) => {
+  const execute = async (label, roll, initiative = false, grimoire = undefined) => {
     if (busy) return;
     busy = true;
     try {
@@ -341,7 +369,8 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
       const rows = results.map((result, index) => ({
         total: result.total,
         detail: result.detail,
-        label: initiative ? `Iniciativa ${index + 1}` : label
+        label: grimoire ? `Iniciativa · ${grimoire.tokens[index].name}`
+          : initiative ? `Iniciativa ${index + 1}` : label
       }));
       const latest = get("dice-latest");
       say("");
@@ -360,8 +389,12 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
       const tasks = [privateBatch ? Promise.resolve() : announce(results, initiative, d20Faces, label)];
       if (initiative && isGM) {
         const values = results.map(({ groups }) => groups[0].values[0]);
-        tasks.push(openDiceWindow(OBR, "initiative", { rolls: values.join(","), bonus: rows[0].total - values[0] }));
+        tasks.push(openDiceWindow(OBR, "initiative", {
+          rolls: values.join(","), bonus: rows.map(({ total }, index) => total - values[index]).join(","),
+          ...(grimoire ? { names: JSON.stringify(grimoire.tokens.map(({ name }) => name)) } : {})
+        }));
       }
+      if (grimoire) tasks.push(writeGrimoireInitiative(OBR, grimoire.tokens, results));
       const warnings = [];
       try {
         localStorage.setItem(historyKey, JSON.stringify(history));
@@ -376,6 +409,13 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
       if (deliveries[1]?.status === "rejected") {
         console.error(deliveries[1].reason);
         warnings.push("Přehled iniciativy se nepodařilo otevřít.");
+      }
+      if (deliveries[2]?.status === "rejected") {
+        console.error(deliveries[2].reason);
+        warnings.push("Do Grimoáru se výsledky nepodařilo zapsat.");
+      } else if (grimoire) {
+        say(`Iniciativa zapsaná do Grimoáru: ${rows.length}${
+          grimoire.skipped ? ` · označené mimo Grimoár: ${grimoire.skipped}` : ""}`);
       }
       if (warnings.length) say(`${status.textContent} · ${warnings.join(" ")}`);
     } catch (error) {
@@ -465,6 +505,14 @@ export function initDice(OBR, { mobile = false, floating = false } = {}) {
   get("initiative-roll").addEventListener("click", async () => {
     try {
       setRole(await OBR.player.getRole());
+      const grimoire = isGM && !mobile ? await selectedGrimoireTokens(OBR) : undefined;
+      if (grimoire?.tokens.length) {
+        if (grimoire.tokens.length > MAX_BATCH) throw new Error("Označ nejvýše 50 tokenů.");
+        execute("Iniciativa", () => grimoire.tokens.map(({ bonus }) =>
+          rollDice({ dice: new Map([[20, 1]]), bonus })
+        ), true, grimoire);
+        return;
+      }
       const count = isGM ? get("initiative-count").valueAsNumber : 1;
       if (!Number.isInteger(count) || count < 1 || count > MAX_BATCH) {
         throw new Error("Zadej počet hodů od 1 do 50.");
@@ -700,11 +748,13 @@ export function initDiceWindow(OBR, mode, params, notifyReady = false, bindDrag)
   const toggle = get("initiative-toggle");
   try {
     const values = params.get("rolls").split(",").map(Number);
-    const bonus = Number(params.get("bonus"));
+    const bonuses = params.get("bonus").split(",").map(Number);
+    const names = JSON.parse(params.get("names")) ?? [];
     values.forEach((value, index) => {
       const item = document.createElement("li");
+      const bonus = bonuses[index];
       renderResult(item, {
-        label: `Iniciativa ${index + 1}`,
+        label: names[index] ?? `Iniciativa ${index + 1}`,
         detail: `d20: ${value}${bonus ? ` · bonus ${bonus > 0 ? "+" : ""}${bonus}` : ""}`,
         total: value + bonus
       });
@@ -726,6 +776,7 @@ export function initDiceWindow(OBR, mode, params, notifyReady = false, bindDrag)
   if (!content.hidden) panel.scrollTop = scroll;
   bindDrag?.(header, () => ({
     rolls: params.get("rolls"), bonus: params.get("bonus"),
+    ...(params.has("names") ? { names: params.get("names") } : {}),
     expandedHeight, collapsed: Number(content.hidden), scroll: content.hidden ? scroll : panel.scrollTop
   }), () => {
     get("initiative-status").textContent = "Přehled iniciativy se nepodařilo přesunout.";
